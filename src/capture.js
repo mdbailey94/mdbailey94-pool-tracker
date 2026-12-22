@@ -2,6 +2,8 @@
 // file, delivered as the <video> element itself plus a per-frame timestamp in
 // seconds. Jump height comes from flight time, so frame timing is the product.
 
+import { FrameClock, frameRate } from './clock.js';
+
 // A file is measured by stepping through it: its frame rate is found by playing the
 // first frames slowly and measuring the spacing of their timestamps, then the video
 // is paused and moved to each frame in turn. Every frame is measured, in order, the
@@ -9,7 +11,7 @@
 // same clip read differently from one run to the next.) Browsers without per-frame
 // callbacks fall back to slow playback.
 const PROBE_RATE = 0.2; // slow enough for anything up to 240 fps
-const PROBE_FRAMES = 8;
+const PROBE_FRAMES = 10;
 const SAFE_FPS = 48; // frames presented per second of wall time, under 60 Hz
 const fileRate = (fps) => Math.min(1, Math.max(0.1, SAFE_FPS / fps));
 
@@ -20,8 +22,9 @@ export function cameraSupported() {
 export class VideoSource {
   constructor(video) {
     this.gen = 0;
+    this.clock = new FrameClock();
     this.busy = false;
-    this.gaps = [];
+    this.seen = [];
     this.onVisibility = null;
     this.video = video;
     this.stream = null;
@@ -98,7 +101,7 @@ export class VideoSource {
     Object.assign(this.video, { muted: true, playsInline: true, loop: false, srcObject: null, src: this.url });
     // Timing comes from mediaTime, so playback speed doesn't affect the result.
     this.video.playbackRate = PROBE_RATE;
-    this.gaps = [];
+    this.seen = [];
     const info = await this.ready();
     // Show the first frame so the user can check the framing.
     this.video.currentTime = Math.min(0.1, this.video.duration || 0);
@@ -122,6 +125,7 @@ export class VideoSource {
     this.onFrame = onFrame;
     this.running = true;
     this.lastT = -Infinity;
+    this.clock.reset();
     if (!this.live && this.video.requestVideoFrameCallback) {
       this.stepFile();
       return;
@@ -144,24 +148,23 @@ export class VideoSource {
   schedule() {
     if (!this.running) return;
     const v = this.video;
-    // Clocks: live frames use meta.captureTime (when the camera captured the
-    // frame, performance.now() clock), which excludes decode/render latency;
-    // if absent, expectedDisplayTime, then the callback's `now`. Files use
-    // meta.mediaTime, the frame's position in the video, so playback jitter
-    // doesn't matter. The non-rVFC fallback is rAF time / currentTime.
+    // Live frames are timed by the steadiest clock this browser has (see clock.js). Files
+    // use meta.mediaTime, the frame's position in the video. Without frame callbacks:
+    // animation time or the video's own position.
     if (v.requestVideoFrameCallback) {
-      this.handle = v.requestVideoFrameCallback((now, meta) =>
-        this.grab(this.live ? (meta.captureTime ?? meta.expectedDisplayTime ?? now) / 1000 : meta.mediaTime));
+      this.handle = v.requestVideoFrameCallback((now, meta) => this.grab(this.live ? this.clock.tick({
+        capture: meta.captureTime / 1000, media: meta.mediaTime, display: meta.expectedDisplayTime / 1000, page: now / 1000,
+      }) : meta.mediaTime));
     } else {
-      this.handle = requestAnimationFrame((now) => this.grab(this.live ? now / 1000 : v.currentTime));
+      this.handle = requestAnimationFrame((now) => this.grab(this.live ? this.clock.tick({ page: now / 1000 }) : v.currentTime));
     }
   }
 
   async grab(t) {
     if (!this.running) return;
     // Never emit a non-increasing t (repeated frame, seek back, clock quirk).
-    if (t > this.lastT && this.video.readyState >= 2) {
-      if (!this.live && this.fps == null && Number.isFinite(this.lastT)) this.probe(t - this.lastT);
+    if (t != null && t > this.lastT && this.video.readyState >= 2) {
+      if (!this.live && this.fps == null) this.probe(t);
       this.lastT = t;
       // A file is held on this frame while it is processed, so slow pose
       // inference costs time instead of frames: every frame of the clip is
@@ -179,28 +182,23 @@ export class VideoSource {
     this.schedule();
   }
 
-  // Works out a file's frame rate from the spacing of its first frames (the
-  // median, so a variable-rate recording's odd gap doesn't matter), then sets
-  // the playback speed to suit. source.fps stays null until this is known.
-  // Plays the first frames slowly and sets this.fps from the spacing of their
-  // timestamps (the median, so a variable-rate recording's odd gap doesn't matter).
+  // Plays the first frames slowly and sets this.fps from the spacing of their timestamps.
   probeRate() {
     const v = this.video;
     return new Promise((resolve) => {
-      const gaps = [];
-      let last = null, done = false;
+      const times = [];
+      let done = false;
       const finish = () => {
         if (done) return;
         done = true;
         v.pause();
-        if (gaps.length) this.fps = Math.round(1 / [...gaps].sort((a, b) => a - b)[gaps.length >> 1]);
+        this.fps = frameRate(times);
         resolve();
       };
       const tick = (now, meta) => {
         if (done) return;
-        if (last != null && meta.mediaTime > last) gaps.push(meta.mediaTime - last);
-        last = meta.mediaTime;
-        if (gaps.length >= PROBE_FRAMES || !this.running) finish();
+        if (!(meta.mediaTime <= times.at(-1))) times.push(meta.mediaTime);
+        if (times.length > PROBE_FRAMES || !this.running) finish();
         else v.requestVideoFrameCallback(tick);
       };
       v.playbackRate = PROBE_RATE;
@@ -245,11 +243,10 @@ export class VideoSource {
     v.dispatchEvent(new Event('ended')); // the same signal as a video played to its end
   }
 
-  probe(gap) {
-    this.gaps.push(gap);
-    if (this.gaps.length < PROBE_FRAMES) return;
-    const mid = [...this.gaps].sort((a, b) => a - b)[this.gaps.length >> 1];
-    this.fps = Math.round(1 / mid);
+  probe(t) {
+    this.seen.push(t);
+    if (this.seen.length <= PROBE_FRAMES) return;
+    this.fps = frameRate(this.seen) ?? 30;
     this.video.playbackRate = fileRate(this.fps);
   }
 
@@ -263,10 +260,6 @@ export class VideoSource {
       this.handle = null;
     }
     if (!this.live) this.video.pause();
-  }
-
-  get ended() {
-    return !this.live && this.video.ended;
   }
 
   close() {

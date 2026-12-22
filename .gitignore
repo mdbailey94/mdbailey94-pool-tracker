@@ -1,2 +1,15 @@
 node_modules/
 .DS_Store
+
+# This repository is public. Clips of athletes, their readings and anything exported from
+# the app stay off it (see docs/TESTING.md). tests/traces.test.mjs checks what is committed.
+clips/
+*.mov
+*.mp4
+*.m4v
+*.webm
+*.csv
+*.trace.json
+*.trace.json.gz
+!tests/fixtures/*.trace.json.gz
+!tests/fixtures/blank-30fps.webm

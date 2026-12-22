@@ -18,6 +18,18 @@ jobs:
           node-version: 22
       - run: npm test
 
+  # The app itself, in a browser with simulated athletes. Reported, but it does not hold up
+  # publishing.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm run test:browser
+
   # Publishes the app to GitHub Pages from main so it can be opened on a phone
   # or tablet. Enable it once under Settings → Pages → Source: "GitHub Actions".
   deploy:
@@ -33,7 +45,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir _site && cp -r index.html app.css sw.js manifest.webmanifest icon.svg icon-180.png src vendor _site/
+      - run: mkdir _site && cp -r index.html app.css sw.js manifest.webmanifest icon.svg icon-*.png src vendor _site/
+      # The service worker serves one complete version at a time; this names it.
+      - run: sed -i "s/const BUILD = 'dev'/const BUILD = '${GITHUB_SHA::12}'/" _site/sw.js && grep -q "'${GITHUB_SHA::12}'" _site/sw.js
       - uses: actions/upload-pages-artifact@v3
       # The publish step sometimes looks for the uploaded site a moment before GitHub
       # lists it ("No artifacts named github-pages"). If it fails, wait and try once more.

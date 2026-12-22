@@ -28,24 +28,25 @@ const NONE = { footL: NaN, footR: NaN, hipY: NaN, bodyLen: NaN, headY: NaN, stre
 // Height of the head in the picture: the midpoint of the ears, a fixed point on the
 // skull that barely moves when the face turns. Optional: NaN when the head is out of
 // the picture or not clearly seen (the legs alone are enough to time a jump).
-function headHeight(P) {
+function headHeight(P, raw) {
   const l = P[7], r = P[8];
   if (!l || !r || Math.max(l.visibility, r.visibility) < MIN_VIS) return NaN;
-  const y = (l.y + r.y) / 2;
-  return y > 0.01 && y < 0.99 ? y : NaN;
+  const seen = (raw[7].y + raw[8].y) / 2;
+  return seen > 0.01 && seen < 0.99 ? (l.y + r.y) / 2 : NaN;
 }
 
 // Landmarks (33 x {x, y, visibility}, normalised to the frame) -> the detector's
 // sample. y is normalised to frame height, increasing downward; aspect = width / height.
-// Pure, so it can be tested without a browser.
-export function legSample(P, aspect = 1) {
+// raw: the same landmarks before the picture was levelled (see level.js), used to tell
+// whether the feet are in the picture. Pure, so it can be tested without a browser.
+export function legSample(P, aspect = 1, raw = P) {
   if (!P) return { ...NONE };
   const leg = (side) => {
     const [hip, knee, ankle, heel, toe] = LEGS[side].map((i) => P[i]);
     const dist = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
     return {
       vis: Math.min(ankle.visibility, heel.visibility, toe.visibility),
-      inFrame: [heel, toe].every((q) => q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1),
+      inFrame: [LEGS[side][3], LEGS[side][4]].every((i) => raw[i].x >= 0 && raw[i].x <= 1 && raw[i].y >= 0 && raw[i].y <= 1),
       foot: Math.max(heel.y, toe.y), // lowest point of the foot
       len: dist(hip, knee) + dist(knee, ankle), // unchanged by bending the knee
       reach: dist(hip, ankle), // shorter than len when the knee is bent
@@ -58,7 +59,7 @@ export function legSample(P, aspect = 1) {
     footL: l === best || otherOk ? l.foot : best.foot,
     footR: r === best || otherOk ? r.foot : best.foot,
     hipY: (P[23].y + P[24].y) / 2,
-    headY: headHeight(P),
+    headY: headHeight(P, raw),
     stretch: best.len > 0 ? best.reach / best.len : NaN, // 1 = leg straight; lower = knee bent
     bodyLen: BODY_PER_LEG * best.len,
     visible: best.vis >= MIN_VIS && best.inFrame && Math.max(P[23].visibility, P[24].visibility) >= MIN_VIS,

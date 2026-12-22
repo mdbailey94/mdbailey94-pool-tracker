@@ -187,7 +187,7 @@ export function oneEuro({ minCutoff = 0.05, beta = 20, dCutoff = 1 } = {}) {
   return f;
 }
 
-const SEGMENTS = { stand, jump, walk, squat, calfRaise, stepUp, dropout, glitch };
+export const SEGMENTS = { stand, jump, walk, squat, calfRaise, stepUp, dropout, glitch };
 
 export function simulate(opts = {}) {
   const o = {

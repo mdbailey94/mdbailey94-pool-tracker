@@ -13,7 +13,6 @@ export function heightFromFlightTime(T) {
 const DEFAULTS = {
   settleWindow: 0.5, // s of standing still used to learn the ground level
   minSettleSamples: 5,
-  holdAfter: 0, // s a reading stays up before the next jump is looked for (the live camera uses 2)
   stillHips: true, // hips must be still too while learning the ground (live); off for recordings
   straightLeg: 0.96, // hip-to-ankle reach over leg length that counts as standing tall (head reference)
   tallLeg: 0.9, // and leg length then, as a share of leg length in flight
@@ -25,8 +24,11 @@ const DEFAULTS = {
   maxMargin: 0.07,
   minFlight: 0.15, // s; plausible flight times
   maxFlight: 1.1,
-  maxGap: 0.25, // s; longest tracking gap tolerated inside a flight
-  noPersonAfter: 0.4, // s without a visible person before reporting 'no-person'
+  // s; longest tracking gap tolerated inside a flight. The arc seen before the gap still
+  // says when the feet come down, so the jump is kept, at low confidence.
+  maxGap: 0.42,
+  lateGap: 0.12, // a gap this long around takeoff or landing makes the timing an estimate
+  noPersonAfter: 0.5, // s without a visible person before reporting 'no-person'
   postWindow: 0.25, // s of ground contact after landing used to confirm it
   wholeFrac: 0.15, // whole-flight fit uses foot samples above this fraction of the peak rise
   rigidTol: 0.03, // ...when the feet stay within this (× bodyLen) of the hips' free-fall curve
@@ -43,6 +45,17 @@ const DEFAULTS = {
   dropNote: 0.05, // hips lower (m) at landing than at takeoff: note above this,
   dropLow: 0.1, // low confidence above this
   bodyRange: [0.6, 2.4], // plausible shoulder–ankle length (m) implied by the hips' free-fall curvature
+};
+
+// Why a jump is not rated high. The code is stored with the jump; the text is what a coach reads.
+export const FLAGS = {
+  'bent-landing': 'Landed with bent knees. That adds air time, so the height has been adjusted down',
+  'low-takeoff': 'Left the ground lower than they landed, so the height may read low',
+  'few-frames': 'Too few video frames in the air for precise timing',
+  dropout: 'Tracking dropped out for a moment during the jump',
+  moved: 'Landed away from the takeoff spot',
+  unsteady: 'Tracking was unsteady during the jump',
+  'free-fall': 'The body did not move like a clean jump, so this may not be accurate',
 };
 
 const median = (a) => {
@@ -82,21 +95,25 @@ const polyfit = (xs, ys, deg) => lstsq(xs.map((x) => [1, x, x * x].slice(0, deg 
 //
 // - Bent-knee landing. The hips are lower at touchdown than at takeoff, so the fall
 //   takes longer than the rise and g·T²/8 reads high. The hips' free-fall arc gives the
-//   size of that drop, and a third of it comes off the height.
+//   size of that drop, and the height is solved for with it.
 // - Knees tucked in flight. The feet rise more than the hips, the feet stop following a
 //   parabola, and the fallback timing reads about a centimetre low.
 //
 // The 95% range combines timing precision (coarser with fewer frames in the air) with
 // the uncertainty of each adjustment. The constants were tuned on simulated jumps
-// (heights 20–70 cm, 30–120 fps, tucks to 15 cm, bent landings to 15 cm), where the
-// range held the true height in 98–99% of jumps. They have not been checked against
-// measured jumps by real athletes.
+// (heights 15–70 cm, 30–120 fps, tucks to 15 cm, bent landings to 16 cm). They have not
+// been checked against measured jumps by real athletes.
 const EST = {
-  dropFrom: 0.015, dropGain: 0.33, dropSpread: 0.3, // bent landing: threshold (m), share removed, its sd as a share
+  // bent landing: smallest drop believed (m); share of the rest used, because a bent landing
+  // also moves the hips back, which exaggerates it in the picture; sd as a share
+  dropFrom: 0.015, dropShare: 0.87, dropSpread: 0.25,
   // tuck: fold (m) where the adjustment starts and where it is complete, the full amount
   // added (m), and its sd as a share. Ramped, so near-identical jumps read alike.
   foldFrom: 0.015, foldFull: 0.04, foldGain: 0.012, foldSpread: 0.6,
-  timeBase: 0.004, timePerFrame: 0.25, // flight-time sd (s): base + share of one frame interval
+  // flight-time sd (s): base + share of one frame interval + share of the time around
+  // takeoff and landing for which tracking was lost. That also blurs the drop: extra sd (m)
+  // per second lost.
+  timeBase: 0.0055, timePerFrame: 0.2, timeUnseen: 0.1, dropUnseen: 0.08,
   blind: 0.02, // extra sd (m) when too few frames were seen to check posture at all
   moved: 0.015, // extra sd (m) when the landing spot was not the takeoff spot
   pushScale: 0.12, pushBase: 0.008, // push-off rise sd: share of it, plus a fixed part (m)
@@ -113,19 +130,33 @@ export function withReach(est, pushOffM) {
   return { ...est, pushOffM, reachM, reachLowM: Math.max(0, reachM - 1.96 * sd), reachHighM: reachM + 1.96 * sd };
 }
 
-export function estimateHeight({ flightTime: T, frames, dropM, foldM, moved = false }) {
+// Rise h, then a fall of h + drop, taking T in all: T = sqrt(2h/g) + sqrt(2(h + drop)/g).
+function riseWithDrop(T, drop) {
+  const up = Math.max(0, (T * T - (2 * drop) / G) / (2 * T));
+  return (G * up * up) / 2;
+}
+
+export function estimateHeight({ flightTime: T, frames, dropM, foldM, moved = false, unseen = 0 }) {
   const flightHeightM = heightFromFlightTime(T);
   const seen = Number.isFinite(dropM);
-  const bentLandingM = seen && dropM > EST.dropFrom ? -EST.dropGain * (dropM - EST.dropFrom) : 0;
+  const bentLandingM = seen && dropM > EST.dropFrom ? riseWithDrop(T, EST.dropShare * (dropM - EST.dropFrom)) - flightHeightM : 0;
   const ramp = Number.isFinite(foldM) ? Math.min(1, Math.max(0, (foldM - EST.foldFrom) / (EST.foldFull - EST.foldFrom))) : 0;
   const tuckM = EST.foldGain * ramp;
-  const sdTime = ((G * T) / 4) * (EST.timeBase + EST.timePerFrame * (T / Math.max(1, frames)));
-  const sd = Math.hypot(sdTime, EST.dropSpread * bentLandingM, EST.foldSpread * tuckM, seen ? 0 : EST.blind, moved ? EST.moved : 0);
+  const sdTime = ((G * T) / 4) * (EST.timeBase + EST.timePerFrame * (T / Math.max(1, frames)) + EST.timeUnseen * unseen);
+  const sd = Math.hypot(sdTime, EST.dropSpread * bentLandingM, EST.foldSpread * tuckM, seen ? EST.dropUnseen * unseen : EST.blind, moved ? EST.moved : 0);
   const heightM = Math.max(0, flightHeightM + bentLandingM + tuckM);
   return {
     heightM, flightHeightM, bentLandingM, tuckM,
     lowM: Math.max(0, heightM - 1.96 * sd), highM: heightM + 1.96 * sd,
   };
+}
+
+// How far off a clean jump of height h may read (m, 95 in 100 jumps) when `fps` frames are
+// measured each second.
+export function expectedError(h, fps) {
+  const T = Math.sqrt((8 * h) / G);
+  const est = estimateHeight({ flightTime: T, frames: Math.round(T * fps), dropM: 0, foldM: 0 });
+  return est.highM - est.heightM;
 }
 
 export class JumpDetector {
@@ -141,36 +172,17 @@ export class JumpDetector {
     this.flight = null; // {start, land, gaps}
     this.lastSeen = -Infinity;
     this.lastReject = null; // why the last candidate was not counted (for debugging / UI hints)
-    this.holding = false; // a reading is on screen; no new jump is looked for
-    this.holdUntil = -Infinity;
   }
 
-  status() {
-    if (this.holding) return 'hold';
-    return this.phase === 'landed' ? 'ready' : this.phase;
-  }
+  status() { return this.phase === 'landed' ? 'ready' : this.phase; }
 
-  // With holdAfter set, a reading stays up for that long before the next jump is looked
-  // for, so the athlete has time to read it. A jump made during the hold is ignored; the
-  // next one counts only from the ground, once the hold is over.
   push(sample) {
-    const r = this.step(sample);
-    if (r.jump && this.opt.holdAfter > 0) {
-      this.holding = true;
-      this.holdUntil = sample.t + this.opt.holdAfter;
-      if (this.flight) { this.flight = null; this.phase = this.base ? 'ready' : 'settling'; } // a rebound already in the air
-      if (r.status !== 'no-person') r.status = 'hold';
-    }
-    return r;
-  }
-
-  step(sample) {
     const o = this.opt, s = sample ?? {};
     const t = s.t;
     const ok = s.visible && [t, s.footL, s.footR, s.hipY, s.bodyLen].every(Number.isFinite) && s.bodyLen > 0;
     const gap = t - this.lastSeen;
     let jump = null;
-    if (this.flight && gap > o.maxGap && !this.holding) {
+    if (this.flight && gap > o.maxGap) {
       // Losing sight after touchdown (stepping away, motion blur) must not cost a
       // flight that is already complete: score it with the ground contact seen so far.
       if (this.phase === 'landed') jump = this.finish(Infinity);
@@ -194,17 +206,6 @@ export class JumpDetector {
     this.buf.push(p);
     while (this.buf.length && this.buf[0].t < t - (o.maxFlight + o.settleWindow + 1)) this.buf.shift();
 
-    if (this.holding) {
-      // Keep the ground level current, but take no takeoff until the hold is over and
-      // the athlete is standing.
-      if (this.phase === 'settling') this.trySettle(t);
-      else if (this.phase === 'ready') {
-        this.checkDrift(t);
-        if (this.phase === 'ready' && !this.bothUp(p)) this.trySettle(t);
-      }
-      if (t >= this.holdUntil && this.phase === 'ready' && !this.bothUp(p)) this.holding = false;
-      return { status: this.status(), jump: null };
-    }
     if (this.phase === 'settling') this.trySettle(t);
     else if (this.phase === 'ready') {
       if (this.bothUp(p)) this.takeoff(p);
@@ -224,7 +225,7 @@ export class JumpDetector {
       if (rebound && t - this.flight.land < 0.1) { this.phase = 'airborne'; this.flight.land = NaN; }
       else if (rebound || t >= this.flight.land + o.postWindow) {
         jump = this.finish(rebound ? t : Infinity);
-        if (rebound && this.phase === 'ready' && !(o.holdAfter > 0)) this.takeoff(p);
+        if (rebound && this.phase === 'ready') this.takeoff(p);
       }
     }
     return { status: this.status(), jump };
@@ -476,9 +477,9 @@ export class JumpDetector {
     }
 
     // Cross-checks: lower confidence with a reason rather than silently report.
-    const notes = [];
+    const flags = [];
     let conf = 2; // 2 high, 1 medium, 0 low
-    const flag = (level, note) => { conf = Math.min(conf, level); notes.push(note); };
+    const flag = (level, code, text = FLAGS[code]) => { conf = Math.min(conf, level); flags.push({ code, text }); };
     let bodyM = NaN; // body length implied by gravity; says whether the clock is real time
     let dropM = NaN, foldM = NaN; // posture: hips lower at landing than takeoff; legs folded mid-flight (m)
     let freeFall = Boolean(hipFit); // the hips followed a clean gravity arc of a plausible size
@@ -490,23 +491,25 @@ export class JumpDetector {
       if (bodyM < lo || bodyM > hi) {
         // A tiny "hop" seen in a few frames that is not a free fall: a tracking glitch.
         if (air.length < 6 && T < 0.25) return fail('Body did not move like a free flight');
-        flag(0, 'Your body did not move like a clean free flight, so this may not be accurate');
+        flag(0, 'free-fall');
         freeFall = false;
       }
       const hipAt = (tt) => hipFit[0] + hipFit[1] * (tt - tm) + hipFit[2] * (tt - tm) ** 2;
       const rms = Math.sqrt(air.reduce((acc, q) => acc + (q.h - hipAt(q.t)) ** 2, 0) / air.length);
-      if (rms > Math.max(4 * b.noise, 0.02) * b.L) { flag(0, 'Tracking was unsteady during the jump'); freeFall = false; }
+      if (rms > Math.max(4 * b.noise, 0.02) * b.L) { flag(0, 'unsteady'); freeFall = false; }
       // Hips lower at touchdown than at takeoff (bent knees, tucked landing) stretch the
       // flight time and inflate the height; the reverse deflates it.
       const drop = (hipAt(landingT) - hipAt(takeoffT)) * scale;
       dropM = drop;
       if (W[0] && W[1]) foldM = ((W[0].fold + W[1].fold) / 2) * scale;
-      if (drop > o.dropNote) flag(drop > o.dropLow ? 0 : 1, `${NOTE_LOWER_LANDING}${LOWER_LANDING_REST}`);
-      else if (drop < -o.dropNote) flag(drop < -o.dropLow ? 0 : 1, `${NOTE_LOWER_TAKEOFF}${LOWER_TAKEOFF_REST}`);
-    } else flag(0, 'Too few video frames in the air to measure this jump reliably');
-    if (air.length < 6) flag(1, `Only ${air.length} video frames in the air, so timing is coarse`);
-    if (f.gaps) flag(1, 'Tracking dropped out briefly during the jump');
-    if (shift > o.levelNote) flag(1, 'You landed away from your takeoff spot; try to land where you took off');
+      if (drop > o.dropNote) flag(drop > o.dropLow ? 0 : 1, 'bent-landing');
+      else if (drop < -o.dropNote) flag(drop < -o.dropLow ? 0 : 1, 'low-takeoff');
+    } else flag(0, 'few-frames');
+    if (air.length < 6) flag(1, 'few-frames');
+    const blind = Math.max(pre ? air[0].t - pre.t : 0, next ? next.t - air.at(-1).t : 0);
+    const unseen = f.gaps || blind > o.lateGap ? blind : 0;
+    if (blind > o.lateGap) flag(0, 'dropout'); else if (f.gaps) flag(1, 'dropout');
+    if (shift > o.levelNote) flag(1, 'moved');
 
     // Second, independent measure: how far the head rose above its standing-tall level.
     // In flight the head follows a gravity arc; the arc's curvature gives the picture's
@@ -552,9 +555,9 @@ export class JumpDetector {
     if (shift > o.levelNote) { this.base = null; this.phase = 'settling'; } else this.phase = 'ready';
     return {
       takeoffT, landingT, flightTime: T,
-      confidence: ['low', 'medium', 'high'][conf], notes, bodyM, apexT: hipFit ? tApex : NaN,
-      dropM, foldM, freeFall, rigid: Boolean(rigid), frames: air.length, moved: shift > o.levelNote, headRiseM, headRiseSdM,
-      ...withReach(estimateHeight({ flightTime: T, frames: air.length, dropM, foldM, moved: shift > o.levelNote }), pushOffM),
+      confidence: ['low', 'medium', 'high'][conf], flags, bodyM, apexT: hipFit ? tApex : NaN,
+      dropM, foldM, freeFall, rigid: Boolean(rigid), frames: air.length, unseen, moved: shift > o.levelNote, headRiseM, headRiseSdM,
+      ...withReach(estimateHeight({ flightTime: T, frames: air.length, dropM, foldM, moved: shift > o.levelNote, unseen }), pushOffM),
     };
   }
 }
@@ -582,11 +585,6 @@ const RATE_TOL = 1; // octaves the implied body may be from BODY_M for a play ra
 // the stricter live rules against walking and stepping matter less here.
 const RECORDING = { settleWindow: 0.25, stillHips: false, levelReject: 0.12 };
 
-const NOTE_LOWER_LANDING = 'Landing looked lower than takeoff';
-const NOTE_LOWER_TAKEOFF = 'Takeoff looked lower than landing';
-const LOWER_LANDING_REST = ' (bent knees), so the height has been adjusted down. Land with straight legs, then bend';
-const LOWER_TAKEOFF_REST = ', so the height may be underestimated';
-
 // Runs a detector over a whole clip. readyAt is when it first had a ground level to
 // measure against (Infinity if it never did).
 function detectAll(samples, options) {
@@ -603,50 +601,100 @@ function detectAll(samples, options) {
 }
 
 // A jump found in the reversed clip, put back in forward time: takeoff and landing
-// swap, and so do the notes about which end was lower.
+// swap, and so do the flags about which end was lower.
 function unreverse(j) {
-  const swap = (n) => (n.startsWith(NOTE_LOWER_LANDING) ? `${NOTE_LOWER_TAKEOFF}${LOWER_TAKEOFF_REST}`
-    : n.startsWith(NOTE_LOWER_TAKEOFF) ? `${NOTE_LOWER_LANDING}${LOWER_LANDING_REST}`
-      : n);
+  const other = { 'bent-landing': 'low-takeoff', 'low-takeoff': 'bent-landing' };
+  const swap = ({ code, text }) => (other[code] ? { code: other[code], text: FLAGS[other[code]] } : { code, text });
   // Which end was lower flips too, so the height is worked out again the right way round.
   const dropM = -j.dropM;
   return {
-    ...j, takeoffT: -j.landingT, landingT: -j.takeoffT, apexT: -j.apexT, dropM, notes: j.notes.map(swap),
-    ...withReach(estimateHeight({ flightTime: j.flightTime, frames: j.frames, dropM, foldM: j.foldM, moved: j.moved }), NaN),
+    ...j, takeoffT: -j.landingT, landingT: -j.takeoffT, apexT: -j.apexT, dropM, flags: j.flags.map(swap),
+    ...withReach(estimateHeight({ flightTime: j.flightTime, frames: j.frames, dropM, foldM: j.foldM, moved: j.moved, unseen: j.unseen }), NaN),
   };
 }
 
-const RANK = { low: 0, medium: 1, high: 2 };
+const overlaps = (a, b) => a.takeoffT < b.landingT && b.takeoffT < a.landingT;
+
+// Every jump in a clip, at real speed. The strict pass (as live, standing still first) has
+// the best ground level, so its readings are preferred. A looser pass then adds jumps made
+// without standing still, and a pass in reverse those the clip starts in the middle of.
+function findAll(samples, options) {
+  const strict = detectAll(samples, options || {});
+  const loose = detectAll(samples, { ...RECORDING, ...options });
+  const jumps = [...strict.jumps];
+  for (const j of loose.jumps) if (!jumps.some((k) => overlaps(j, k))) jumps.push(j);
+  const back = detectAll(samples.slice().reverse().map((s) => ({ ...s, t: -s.t })), { ...RECORDING, ...options }).jumps.map(unreverse);
+  // Head rise and push-off need a standing-tall reference from before the jump; seen
+  // backwards the "before" is the recovery after landing, so neither is kept.
+  const noHead = { headRiseM: NaN, headRiseSdM: NaN };
+  for (const r of back) {
+    const i = jumps.findIndex((f) => overlaps(f, r));
+    // The same jump seen in both directions: a doubtful reading gives way to a better one.
+    if (i >= 0) {
+      const f = jumps[i];
+      if (f.confidence === 'low' && r.confidence !== 'low') jumps[i] = { ...withReach(r, f.pushOffM), headRiseM: f.headRiseM, headRiseSdM: f.headRiseSdM };
+      continue;
+    }
+    // Seen only backwards. That is what the reverse pass is for when the clip starts
+    // mid-jump, before the forward pass has a ground level. Later than that, the forward
+    // pass looked at the same moment and saw no jump, and it is the one to believe: if
+    // the athlete landed nearer the camera, then seen backwards they stand "above" the
+    // new ground level at their old spot, which looks like hovering.
+    if (r.takeoffT < loose.readyAt) jumps.push({ ...withReach(r, NaN), ...noHead });
+  }
+  return jumps;
+}
+
+// Live: the strict detector and, beside it, a looser one that does not ask the athlete to
+// stand still. The strict reading is used whenever there is one; the looser one only
+// fills in a jump the strict one missed.
+const LOOSE = { settleWindow: 0.3, stillHips: false, levelReject: 0.1 };
+const WAIT_S = 0.35; // how long a looser reading waits for the strict one
+
+export class JumpWatcher {
+  constructor(options = {}) {
+    this.strict = new JumpDetector(options);
+    this.loose = new JumpDetector({ ...LOOSE, ...options });
+    this.last = null;
+    this.waiting = null;
+  }
+
+  reset() { this.strict.reset(); this.loose.reset(); this.waiting = null; }
+
+  get lastReject() { return this.strict.lastReject; }
+
+  push(sample) {
+    const a = this.strict.push(sample), b = this.loose.push(sample);
+    if (b.jump) this.waiting = { jump: b.jump, until: sample.t + WAIT_S };
+    let jump = this.accept(a.jump);
+    if (jump && this.waiting && overlaps(jump, this.waiting.jump)) this.waiting = null;
+    const w = this.waiting;
+    if (!jump && w && (sample.t >= w.until || !this.strict.flight)) { this.waiting = null; jump = this.accept(w.jump); }
+    // Ready as soon as either is: a jump from here on would be counted.
+    const status = a.status === 'settling' ? b.status : a.status;
+    return { status, jump };
+  }
+
+  accept(jump) {
+    if (!jump || (this.last && overlaps(jump, this.last))) return null;
+    this.last = jump;
+    return jump;
+  }
+
+  flush() {
+    const jump = this.strict.flush() || this.loose.flush() || this.waiting?.jump;
+    this.waiting = null;
+    return this.accept(jump);
+  }
+}
 
 // samples: [{ t, footL, footR, hipY, bodyLen, visible }] in the clip's own time.
 // Returns { rate, jumps }: rate is how many times slower than life the clip plays
 // (null when no jump was found), and jumps are in real time, in order.
 export function analyseRecording(samples, { rates = PLAY_RATES, options } = {}) {
-  options = { ...RECORDING, ...options };
   let best = null;
   for (const rate of rates) {
-    const fwd = detectAll(samples.map((s) => ({ ...s, t: s.t / rate })), options);
-    const rev = detectAll(samples.slice().reverse().map((s) => ({ ...s, t: -s.t / rate })), options).jumps.map(unreverse);
-    // The same jump seen in both directions: keep the more confident reading.
-    const jumps = [...fwd.jumps];
-    for (const r of rev) {
-      const i = jumps.findIndex((f) => f.takeoffT < r.landingT && r.takeoffT < f.landingT);
-      // Head rise needs a standing-tall reference from before the jump; seen backwards the
-      // "before" is the recovery after landing, so only the forward pass's figure is kept.
-      // The same holds for the push-off rise.
-      const noHead = { headRiseM: NaN, headRiseSdM: NaN };
-      if (i >= 0) {
-        const f = jumps[i];
-        if (RANK[r.confidence] > RANK[f.confidence]) jumps[i] = { ...withReach(r, f.pushOffM), headRiseM: f.headRiseM, headRiseSdM: f.headRiseSdM };
-        continue;
-      }
-      // Seen only backwards. That is what the reverse pass is for when the clip starts
-      // mid-jump, before the forward pass has a ground level. Later than that, the forward
-      // pass looked at the same moment and saw no jump, and it is the one to believe: if
-      // the athlete landed nearer the camera, then seen backwards they stand "above" the
-      // new ground level at their old spot, which looks like hovering.
-      if (r.takeoffT < fwd.readyAt) jumps.push({ ...withReach(r, NaN), ...noHead });
-    }
+    const jumps = findAll(rate === 1 ? samples : samples.map((s) => ({ ...s, t: s.t / rate })), options);
     if (!jumps.length) continue;
     jumps.sort((a, b) => a.takeoffT - b.takeoffT);
     // How far from person-sized the implied body is, in octaves. A wrong rate is two
@@ -663,6 +711,8 @@ export function analyseRecording(samples, { rates = PLAY_RATES, options } = {}) 
     if (rate === 1) score = Math.min(score, RATE_TOL);
     else if (score > RATE_TOL) continue;
     if (!best || score < best.score) best = { rate, jumps, score };
+    // Rates are two octaves apart, so one that fits this well leaves no room for another.
+    if (sure.length && score < RATE_TOL / 2) break;
   }
   // score: how far from person-sized the implied body is at this rate (lower is surer).
   return best ? { rate: best.rate, jumps: best.jumps, score: best.score } : { rate: null, jumps: [], score: Infinity };

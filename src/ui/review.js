@@ -1,0 +1,115 @@
+// Review: every jump by athlete, to read out, write down or put right.
+
+import { $, $$, ICONS, esc, sheet, show, toast } from './dom.js';
+import { go } from './route.js';
+import { player, still } from './replay-view.js';
+import { deleteClips } from '../clips.js';
+import { day, height, jumps as jumpsText, time } from '../format.js';
+import { FLAGS } from '../jump.js';
+import { IDENTITY_FLAG } from '../engine.js';
+import { needsCheck, shownHeight, summary } from '../session.js';
+import { openSession, persist, settings } from '../state.js';
+import { deleteSession, knownNames, loadSessions, shareFile, toCSV } from '../store.js';
+
+const reason = (code) => (code === 'identity' ? IDENTITY_FLAG.text : FLAGS[code]);
+
+export function reviewPage(id, { onMore }) {
+  const session = openSession(id);
+  if (!session) { go('#/', { replace: true }); return null; }
+  const unit = () => settings.unit;
+  let pictures = false;
+
+  const act = (label) => { // after any change
+    if (!label) return;
+    if (!persist(session)) { toast('The phone is out of storage. This change was not saved.'); return; }
+    draw(true);
+    toast(label, { action: 'Undo', onAction: undo });
+  };
+  const undo = () => {
+    const label = session.undo();
+    if (label) { persist(session); draw(true); toast(`Undone: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, { ms: 2500 }); }
+  };
+
+  const tile = (j, i, best) => `<li><button class="tile${j === best ? ' best' : ''}" type="button" data-jump="${esc(j.id)}"
+      aria-label="Jump ${i + 1}, ${height(shownHeight(j), unit())} ${unit()}${j === best ? ', best' : ''}${needsCheck(j) ? ', needs checking' : ''}">
+      <canvas aria-hidden="true"></canvas>${needsCheck(j) ? '<span class="mark">Check</span>' : ''}
+      <span class="tile-num">${height(shownHeight(j), unit())}<small>${j === best ? 'Best' : ''}</small></span></button></li>`;
+
+  const lane = (i) => {
+    const mine = session.of(i), { best, average } = summary(mine);
+    return `<section class="lane a${i}" aria-label="${esc(session.name(i))}">
+      <label class="lane-head"><span class="badge" aria-hidden="true">${i + 1}</span>
+        <input type="text" data-name="${i}" value="${esc(session.names[i])}" placeholder="Add name" list="names" maxlength="40" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Name of athlete ${i + 1}">${ICONS.edit}</label>
+      <div class="lane-sum"><div class="figure"><b>${best ? height(shownHeight(best), unit()) : '–'}</b><span>Best, ${unit()}</span></div>
+        <div class="figure"><b>${height(average, unit())}</b><span>Average</span></div>
+        <div class="figure"><b>${mine.length}</b><span>${mine.length === 1 ? 'Jump' : 'Jumps'}</span></div></div>
+      <ol class="tiles">${mine.map((j, k) => tile(j, k, best)).join('')}</ol></section>`;
+  };
+
+  function draw(keepScroll = false) {
+    const checks = session.jumps.filter(needsCheck).length;
+    const page = show(`<div class="page${pictures ? '' : ' no-picture'}">
+      <header class="top"><a class="icon-btn" href="#/" aria-label="Home">${ICONS.back}</a>
+        <h1>${esc(day(session.startedAt))}<small>${esc(time(session.startedAt))}, ${jumpsText(session.jumps.length)}${checks ? `, ${checks} to check` : ''}</small></h1>
+        ${session.past.length ? `<button class="icon-btn" id="undo" type="button" aria-label="Undo">${ICONS.undo}</button>` : ''}</header>
+      <datalist id="names">${knownNames(loadSessions()).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <div class="lanes" style="--n:${session.athletes}">${Array.from({ length: session.athletes }, (_, i) => lane(i)).join('')}</div>
+      <div class="row"><button class="btn" id="more" type="button">Add more jumps</button>
+        <button class="btn plain" id="csv" type="button">Export CSV</button>
+        <button class="btn stop" id="delete" type="button">Delete session</button></div></div>`, { keepScroll });
+    const undoButton = $('#undo', page);
+    if (undoButton) undoButton.onclick = undo;
+    $$('[data-name]', page).forEach((el) => {
+      el.onkeydown = (ev) => { if (ev.key === 'Enter') el.blur(); };
+      el.onchange = () => act(session.rename(Number(el.dataset.name), el.value));
+    });
+    $$('[data-jump]', page).forEach((b) => {
+      b.onclick = () => openJump(session.find(b.dataset.jump));
+    });
+    loadPictures(page);
+    $('#more', page).onclick = () => onMore(session);
+    $('#csv', page).onclick = () => shareFile(`jumps-${session.startedAt.slice(0, 10)}.csv`, toCSV([session.toRecord()]));
+    const del = $('#delete', page);
+    del.onclick = () => {
+      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = 'Delete session'; } }, 4000); return; }
+      deleteSession(session.id);
+      deleteClips(session.id);
+      go('#/', { replace: true });
+    };
+  }
+
+  function loadPictures(page) {
+    $$('[data-jump]:not(.pictured)', page).forEach((b) => still($('canvas', b), b.dataset.jump).then((ok) => {
+      if (!ok) return;
+      b.classList.add('pictured');
+      pictures = true;
+      $('.page', page)?.classList.remove('no-picture');
+    }));
+  }
+
+  function openJump(j) {
+    if (!j) return;
+    const i = j.athlete, k = session.of(i).indexOf(j), adj = Number.isFinite(j.offsetM) ? j.offsetM : 0;
+    const range = Number.isFinite(j.lowM) && Number.isFinite(j.highM) ? `Likely between ${height(j.lowM + adj, unit())} and ${height(j.highM + adj, unit())} ${unit()}` : '';
+    const reasons = (j.flags || []).map(reason).filter(Boolean);
+    const d = sheet(`<div class="sheet with-replay">
+      <div class="sheet-head"><h2><span class="badge a${i}">${i + 1}</span>${esc(session.name(i))}, jump ${k + 1}</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">${ICONS.close}</button></div>
+      <div class="replay" hidden><canvas></canvas><input type="range" min="0" value="0" aria-label="Move through the replay"></div>
+      <div class="big">${height(shownHeight(j), unit())}<small>${unit()}<br>${j.checked ? 'Checked by you' : `${j.confidence.charAt(0).toUpperCase()}${j.confidence.slice(1)} confidence`}</small></div>
+      <p class="quiet">${range ? `${range}. ` : ''}${Math.round(j.flightTime * 1000)} ms in the air.${adj ? ` Includes ${height(Math.abs(adj), unit())} ${unit()} ${adj > 0 ? 'added' : 'taken off'} to match a reach test.` : ''}</p>
+      ${reasons.length ? `<ul class="reasons">${reasons.map((r) => `<li>${esc(r)}.</li>`).join('')}</ul>` : ''}
+      ${session.athletes > 1 ? `<div class="setting"><p>Move to</p><div class="move">${Array.from({ length: session.athletes }, (_, n) => (n === i ? '' : `<button type="button" class="a${n}" data-move="${n}">${esc(session.name(n))}</button>`)).join('')}</div></div>` : ''}
+      <div class="row">${needsCheck(j) ? '<button class="btn" type="button" data-keep>It is correct</button>' : ''}<button class="btn stop" type="button" data-remove>Delete jump</button></div></div>`);
+    const then = (label) => { d.close(); act(label); };
+    $$('[data-move]', d).forEach((b) => { b.onclick = () => then(session.move(j.id, Number(b.dataset.move))); });
+    const keep = $('[data-keep]', d);
+    if (keep) keep.onclick = () => then(session.keep(j.id));
+    $('[data-remove]', d).onclick = () => then(session.remove(j.id));
+    const view = $('.replay', d);
+    player($('canvas', view), $('input', view), j.id).then((ok) => { view.hidden = !ok; if (!ok) $('.sheet', d).classList.remove('with-replay'); });
+  }
+
+  draw();
+  return () => loadPictures($('#page')); // for replays that were still being saved
+}
