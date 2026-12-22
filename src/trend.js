@@ -2,18 +2,21 @@
 
 export const STEADY = 0.01; // m: a smaller change is lost in how exactly a jump is measured
 
-// The average of the latest sessions against as many just before them: three of each when
-// there are enough. since: the same against the very first ones, once that is another
-// question. sessions: [{ average }], oldest first. Null with fewer than two.
+const RECENT = 12; // sessions that say how it is going now
+
+// How far the straight line through the latest sessions' averages goes up or down. way is 0
+// when that is less than measuring can tell, or than the line can be trusted to: one odd day
+// makes no trend. since: the last three against the very first three, once there are sessions
+// before the latest. sessions: [{ average }], oldest first. Null with fewer than two.
 export function trend(sessions) {
-  const n = sessions.length;
+  const v = sessions.slice(-RECENT).map((s) => s.average), n = v.length;
   if (n < 2) return null;
-  const k = Math.min(3, n >> 1), mean = (a) => a.reduce((s, x) => s + x.average, 0) / a.length;
-  const against = (before) => {
-    const change = mean(sessions.slice(-k)) - mean(before);
-    return { change, way: Math.abs(change) < STEADY ? 0 : Math.sign(change) };
-  };
-  return { over: k, ...against(sessions.slice(-2 * k, -k)), since: n >= 9 ? against(sessions.slice(0, k)) : null };
+  const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length, sum = (f) => v.reduce((s, y, i) => s + f(i - (n - 1) / 2, y), 0);
+  const middle = mean(v), spread = sum((x) => x * x), slope = sum((x, y) => x * (y - middle)) / spread;
+  const doubt = n > 3 ? 2 * Math.sqrt(sum((x, y) => (y - middle - slope * x) ** 2) / (n - 2) / spread) : 0;
+  const way = (change, least) => (Math.abs(change) < least ? 0 : Math.sign(change));
+  const change = slope * (n - 1), all = sessions.map((s) => s.average), whole = mean(all.slice(-3)) - mean(all.slice(0, 3));
+  return { over: n, change, way: way(change, Math.max(STEADY, doubt * (n - 1))), since: sessions.length > RECENT ? { change: whole, way: way(whole, STEADY) } : null };
 }
 
 // Each session's average evened out over the sessions around it, so that the direction

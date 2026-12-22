@@ -9,14 +9,14 @@ import { forgetClips, still } from './replay-view.js';
 import { day, height, jumps as jumpsText, time } from '../format.js';
 import { needsCheck, shownHeight, summary } from '../session.js';
 import { dropSession, openSession, persist, settings } from '../state.js';
-import { loadSessions, shareFile, toCSV } from '../store.js';
+import { shareFile, toCSV } from '../store.js';
 
 export function reviewPage(id, { onMore }) {
   const session = openSession(id), unit = settings.unit;
   if (!session) { go('#/', { replace: true }); return null; }
-  let pictures = false, full = !loadSessions().some((s) => s.id === id);
+  let pictures = false;
 
-  const save = () => { full = !persist(session); return !full; };
+  const save = () => persist(session);
   // After any change: it shows, and can be taken back.
   const say = (label) => toast(label, { action: 'Undo', onAction: undo });
   const change = (label) => { if (!label) return false; save(); redrawn(); return true; };
@@ -65,7 +65,7 @@ export function reviewPage(id, { onMore }) {
         <h1>${esc(day(session.startedAt))}<small>${esc(time(session.startedAt))}, ${jumpsText(session.jumps.length)}</small></h1>
         <button class="icon-btn" id="undo" type="button" aria-label="Undo" ${session.past.length ? '' : 'hidden'}>${ICONS.undo}</button></header>
       ${checks ? `<button class="btn check" id="check" type="button"><span class="mark">${ICONS.ask}</span>Check ${jumpsText(checks)}</button>` : ''}
-      ${full && session.jumps.length ? notice('This session is not saved', 'The phone has no room left. Export it before you leave this page.', { error: true, more: '<button class="btn plain" id="again" type="button">Try saving again</button>' }) : ''}
+      ${session.unsaved && session.jumps.length ? notice('This session is not saved', 'The phone has no room left. Export it before you leave this page.', { error: true, more: '<button class="btn plain" id="again" type="button">Try saving again</button>' }) : ''}
       <div class="lanes" style="--n:${session.athletes}" data-n="${session.athletes}">${Array.from({ length: session.athletes }, (_, i) => lane(i)).join('')}</div>
       <div class="row"><button class="btn more" id="more" type="button">Add more jumps</button>
         <button class="btn plain" id="csv" type="button">Export CSV</button>

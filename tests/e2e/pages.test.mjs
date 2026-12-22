@@ -174,6 +174,23 @@ test('history finds a name or a date, and back goes where you came from', async 
   assert.deepEqual(problems, []);
 });
 
+test('the chart marks the best that counts, and shows every jump of a long first session', async () => {
+  const jump = (heightM, confidence = 'high') => ({ athlete: 0, heightM, flightTime: 0.5, confidence, flags: [] });
+  const session = (id, day, name, jumps) => ({ id, startedAt: `2026-03-0${day}T10:00:00.000Z`, athletes: 1, names: [name], jumps });
+  const { page, problems } = await openApp(browser, site.url, { device: IPHONE_UPRIGHT, storage: { 'jump-height-sessions': [
+    session('s1', 1, 'Test A', [jump(0.55)]), session('s2', 2, 'Test A', [jump(0.9, 'low')]),
+    session('s3', 3, 'Test B', Array.from({ length: 80 }, (_, i) => jump(0.3 + i / 1000)))] } });
+  const open = async (name) => {
+    await page.evaluate((at) => { history.pushState({ at }, ''); dispatchEvent(new PopStateEvent('popstate')); }, `#/athlete/${encodeURIComponent(name)}`);
+    await page.waitForSelector('#chart svg');
+  };
+  await open('test a');
+  assert.equal(await page.textContent('#chart .value'), 'Best 55.0');
+  await open('test b');
+  assert.deepEqual(await page.$$eval('#chart rect', (e) => [e.length, e.every((r) => r.width.baseVal.value > 1)]), [80, true]);
+  assert.deepEqual(problems, []);
+});
+
 test('storage that is full is said, and the session can still be saved once there is room', async () => {
   const { page } = await openApp(browser, site.url, { device: IPHONE_UPRIGHT, storage: { 'jump-height-sessions': OLD } });
   await page.click('a[href="#/history"]');

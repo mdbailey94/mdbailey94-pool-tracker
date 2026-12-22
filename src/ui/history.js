@@ -86,7 +86,7 @@ function verdict(p, u) {
   if (!t) return '';
   const icon = ['down', 'level', 'up'][t.way + 1];
   const say = ({ way, change }) => (way ? `${way > 0 ? 'Up' : 'Down'} ${height(Math.abs(change), u)} ${u}` : 'Steady');
-  const against = t.over === 1 ? 'Average of the last session, against the one before' : `Average of the last ${t.over} sessions, against the ${t.over} before`;
+  const against = `Average, over ${p.sessions.length > t.over ? 'the last ' : ''}${t.over} sessions`;
   return `<div class="verdict">${ICONS[icon]}<p><b>${say(t)}</b><span>${against}</span></p></div>
     ${t.since ? `<p class="since">Since ${esc(day(p.sessions[0].at))}: <b>${say(t.since)}</b></p>` : ''}`;
 }
@@ -104,7 +104,7 @@ export function athletePage(key) {
     <div class="row"><button class="btn plain" id="csv" type="button">Export CSV</button></div></div>`);
   const theirs = (s) => s.jumps.filter((j) => (s.names[j.athlete] || '').trim().toLocaleLowerCase() === key);
   if (only) sessionBars($('#chart', page), theirs(sessions.find((s) => s.id === p.sessions[0].id)).map(shownHeight), u);
-  else trendChart($('#chart', page), p.sessions, u);
+  else trendChart($('#chart', page), p.sessions, u, record);
   $('#csv', page).onclick = () => {
     const mine = sessions.map((s) => ({ ...s, jumps: theirs(s) })).filter((s) => s.jumps.length);
     shareFile(`jumps-${key.replace(/[^\p{L}\p{N}]+/gu, '-')}.csv`, toCSV(mine));

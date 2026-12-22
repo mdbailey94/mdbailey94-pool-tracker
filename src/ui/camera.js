@@ -95,6 +95,7 @@ function beginTracking(aspect) {
   run.looks = new Looks();
   run.replay = null;
   run.looksAt = run.readySince = null; // the new picture may run on another clock
+  run.landed = [];
   source.start(onFrame);
 }
 
@@ -305,8 +306,8 @@ const turned = () => run.n > 1 && (run.aspect ? run.aspect < 1 : matchMedia('(or
 // The drawing of where everything goes. It gives way to the picture once somebody is there.
 function guide(kind) {
   const el = $('#guide');
-  if (el.dataset.kind === kind) return;
-  const change = () => { el.dataset.kind = kind; el.innerHTML = guideArt(kind, run.n); camera.classList.toggle('guiding', Boolean(kind)); };
+  if (el.dataset.kind === kind && (!kind || el.dataset.n === String(run.n))) return;
+  const change = () => { Object.assign(el.dataset, { kind, n: run.n }); el.innerHTML = guideArt(kind, run.n); camera.classList.toggle('guiding', Boolean(kind)); };
   if (camera.dataset.stage === 'live') change(); else reshape($('#stage'), change);
 }
 

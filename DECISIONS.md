@@ -65,9 +65,9 @@ Choices made while rebuilding the app, and why.
 - **Messages drop over the page title,** never over the jumps, and leave Back free. After an undo the message offers
   the next one, as it lies over the Undo button.
 - **Back goes to the screen this one was opened from,** also from the button on the page.
-- **"Up", "Down" or "Steady" compares the average of the last three sessions with the three before.** Averages say
-  more than bests, which are often one lucky jump. Less than 1 cm is called steady, as measuring is no finer. From 9
-  sessions on, the change since the first ones is given too, since slow progress hides between neighbours.
+- **"Up", "Down" or "Steady" is the straight line through the averages of the last 12 sessions.** Averages say more
+  than bests, which are often one lucky jump. Less than 1 cm is called steady, as measuring is no finer, and so is
+  anything smaller than the ups and downs between sessions. Beyond 12 the change since the first ones is given too.
 - **The chart draws averages as a line and bests as dots.** Beyond 14 sessions the line is evened out over
   neighbours; the dots are not.
 - **Text follows the phone's text size, up to half as large again.** Beyond that three columns no longer fit.

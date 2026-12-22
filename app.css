@@ -277,7 +277,7 @@ body.on-camera { overflow: hidden; background: #000; }
 .slab-frame { position: absolute; inset: 0; border: max(7px, 1.2cqmax) solid var(--ink); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .slab.latest .slab-frame { opacity: 1; }
 /* in the air: a curtain goes up, and falls when the number is there */
-.slab-air { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4cqh; background: var(--ink); color: var(--lane); font: 700 min(20cqw, 20cqh)/1 var(--num); transform: translateY(101%); transition: transform .3s cubic-bezier(.5, 0, .9, .5); pointer-events: none; }
+.slab-air { position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4cqh; background: var(--ink); color: var(--lane); font: 700 min(20cqw, 20cqh)/1 var(--num); transform: translateY(101%); transition: transform .3s cubic-bezier(.5, 0, .9, .5); pointer-events: none; }
 .slab-air svg { width: 2em; height: 2em; stroke-width: 3; }
 .slab.air .slab-air { transform: none; transition: transform .2s cubic-bezier(.2, .8, .3, 1); }
 .slab.gone { background: repeating-linear-gradient(135deg, var(--lane) 0 22px, color-mix(in srgb, var(--lane) 55%, #fff) 22px 44px); }
@@ -353,6 +353,7 @@ body.on-camera { overflow: hidden; background: #000; }
   .review { gap: 8px; }
   .top { padding-top: calc(var(--safe-t) + 8px); }
   .review .check { position: sticky; z-index: 5; top: 8px; align-self: flex-end; min-height: 52px; margin: -68px 64px 0 0; }
+  .review:has(#undo[hidden]) .check { margin-right: 0; }
   /* a line per athlete, and the jumps along it */
   .lanes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .lane { grid-template-columns: clamp(196px, 25vw, 230px) calc(58 * var(--px)) minmax(0, 1fr); align-items: stretch; }

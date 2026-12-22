@@ -32,12 +32,13 @@ const size = (el) => {
 const gridLines = (marks, y, x0, x1) => marks.map((v) => `<line class="grid" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/><text x="${x0 - 8}" y="${y(v) + 5}" text-anchor="end">${v}</text>`).join('');
 
 // sessions: [{ at, best, average }], oldest first and two at least. Sessions are spaced evenly.
-export function trendChart(el, sessions, unit) {
+// record: the one with the athlete's best, which a doubtful jump elsewhere may exceed.
+export function trendChart(el, sessions, unit, record) {
   const [W, H] = size(el), many = sessions.length > MANY, L = 34, R = 18, T = 26, B = 28;
   const best = sessions.map((s) => inUnit(s.best, unit)), raw = sessions.map((s) => inUnit(s.average, unit));
   const line = many ? evened(sessions).map((m) => inUnit(m, unit)) : raw;
   const pad = unit === 'in' ? 0.5 : 1, marks = ticks(Math.max(0, Math.min(...raw, ...best) - pad), Math.max(...best) + pad);
-  const lo = marks[0], hi = marks.at(-1), last = sessions.length - 1, top = best.indexOf(Math.max(...best));
+  const lo = marks[0], hi = marks.at(-1), last = sessions.length - 1, top = sessions.indexOf(record);
   const x = (i) => L + 10 + ((W - L - R - 10) * i) / last, y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
   const short = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const labelAt = Math.max(L + 40, Math.min(W - 44, x(top)));
@@ -75,7 +76,7 @@ export function trendChart(el, sessions, unit) {
 // Only one session: its jumps, one after the other.
 export function sessionBars(el, heights, unit) {
   const [W, H] = size(el), n = heights.length, B = 26, T = 28, values = heights.map((h) => inUnit(h, unit)), top = Math.max(...values, 1);
-  const step = W / Math.max(4, n), wide = Math.min(64, step - 6), x = (i) => (W - step * n) / 2 + step * (i + 0.5), y = (v) => T + (H - T - B) * (1 - Math.max(0, v) / top);
+  const step = W / Math.max(4, n), wide = Math.min(64, step * 0.85), x = (i) => (W - step * n) / 2 + step * (i + 0.5), y = (v) => T + (H - T - B) * (1 - Math.max(0, v) / top);
   const first = values.indexOf(Math.max(...values));
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Every jump of the session: ${heights.map((h) => height(h, unit)).join(', ')} ${unit}">
     ${values.map((v, i) => `<rect class="${i === first ? 'on' : ''}" x="${x(i) - wide / 2}" y="${y(v)}" width="${wide}" height="${H - B - y(v)}" rx="6"/>${n <= 10 || i === first ? `<text class="value" x="${x(i)}" y="${y(v) - 8}" text-anchor="middle">${height(heights[i], unit)}</text>` : ''}${n <= 20 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${i + 1}</text>` : ''}`).join('')}</svg>

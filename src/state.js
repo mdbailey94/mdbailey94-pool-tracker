@@ -18,7 +18,12 @@ export function openSession(id) {
 }
 
 export function newSession(athletes) { current = new Session({ athletes }); return current; }
-export const persist = (session = current) => saveSession(session.toRecord());
+// False when the phone is full. The session remembers it, as an older copy may be stored.
+export function persist(session = current) {
+  const saved = saveSession(session.toRecord());
+  session.unsaved = !saved;
+  return saved;
+}
 export function dropSession(id) {
   if (current?.id === id) current = null; // or it could be reopened, and saved again
   deleteSession(id);

@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { launch, serve } from '../../tools/browser.mjs';
-import { IPHONE_UPRIGHT, openApp, setTilt, simulate } from './fake-phone.mjs';
+import { IPHONE, IPHONE_UPRIGHT, openApp, setTilt, simulate } from './fake-phone.mjs';
 
 let site, browser;
 before(async () => { [site, browser] = await Promise.all([serve(), launch()]); });
@@ -229,4 +229,31 @@ test('Live says which number is the newest and what came before it; Finish is ha
   await finish(page);
   assert.equal(await page.$$eval('.tile', (e) => e.length), jumps.length);
   assert.deepEqual(problems, []);
+});
+
+test('a phone that fills up during the session: the review says the later jumps are not saved', async () => {
+  const { page } = await openApp(browser, site.url, { sim: simulate('front, at the same time', { seed: 3 }) });
+  await page.click('#start');
+  await counted(page, 1, 30000);
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  const stored = () => page.evaluate(() => JSON.parse(localStorage['jump-height-sessions'])[0].jumps.length);
+  await counted(page, await stored() + 1, 30000);
+  await finish(page);
+  assert.ok(await stored() < await page.$$eval('.tile', (e) => e.length)); // an older copy is there
+  assert.match(await page.textContent('.error'), /not saved/);
+});
+
+test('the drawing shows as many athletes as were chosen, also the second time', async () => {
+  const { page } = await openApp(browser, site.url, { device: IPHONE });
+  const drawn = async (n) => {
+    await page.click(`.pick button:nth-child(${n})`);
+    await page.click('#start');
+    await page.waitForFunction(() => document.querySelector('#guide').dataset.kind === 'place');
+    const picture = await page.innerHTML('#guide');
+    await page.goBack();
+    await page.waitForSelector('#start');
+    return picture;
+  };
+  const three = await drawn(3), one = await drawn(1);
+  assert.ok(one.length < three.length);
 });
