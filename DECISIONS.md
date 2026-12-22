@@ -47,6 +47,21 @@ Choices made while rebuilding the app, and why.
 - **The address does not change between screens,** because some iPhones ask for the camera again when it does.
 - **The back gesture during a session ends it and opens its review,** so nothing is lost by accident.
 
+## Movement
+
+- **The athletes' colours carry over from screen to screen.** The blocks on the home screen become the labels in
+  Setup, the panels in Live and the name bars in Review, so it is always clear who is who.
+- **Nothing waits for an animation.** A tap takes effect at once and can interrupt whatever is moving.
+- **In Live, only movement the graphics chip can do alone is used,** so it takes no time from measuring. A test
+  checks this.
+- **A landing number makes the athlete's own jump,** in their own flight time. The height is readable throughout.
+- **A new best says so** and climbs a note higher. A first jump, or one marked Check, does not count as one.
+- **The bar fills for the 1.2 seconds before Live starts,** so the start does not come as a surprise.
+- **Replays blend from picture to picture.** Storing more pictures would be smoother still, but would take time from
+  measuring.
+- **Phones set to reduce motion get none.** Android phones also give a light tap on some buttons; iPhones do not
+  let web pages do that, and it is never used while measuring.
+
 ## Offline and updates
 
 - **An update waits for the home screen,** so the app never changes in the middle of a session.

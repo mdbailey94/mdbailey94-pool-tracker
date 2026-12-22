@@ -1,11 +1,13 @@
 // The camera picture and what is drawn on it.
 
 import { $ } from './dom.js';
+import { fadeAway, leavePage, play } from './motion.js';
 import { POSE_CONNECTIONS } from '../pose.js';
 
 export const camera = $('#camera');
 export const video = $('#video');
 const stage = $('#stage'), overlay = $('#overlay'), ctx = overlay.getContext('2d');
+const themeColor = $('meta[name="theme-color"]'); // the strip around the phone's clock
 const COLORS = ['#ffd400', '#3fa9ff', '#ff7fa8'];
 
 function fit() {
@@ -14,16 +16,21 @@ function fit() {
   overlay.height = Math.max(1, Math.round(stage.clientHeight * dpr));
 }
 new ResizeObserver(fit).observe(stage);
+video.addEventListener('loadeddata', () => play(video, { opacity: [0, 1] }, { duration: 360, easing: 'ease-out' }));
 
 export function openStage(name) {
+  leavePage(); // first, while it still has its scroll position
   document.body.classList.add('on-camera');
-  $('#page').innerHTML = '';
+  themeColor.content = '#000000';
   camera.hidden = false;
+  marks.length = 0;
   setStage(name);
+  play($('.camera-bar'), { transform: ['translateY(100%)', 'none'] }, { duration: 460 });
 }
 export function setStage(name) { camera.dataset.stage = name; camera.dataset.state = ''; requestAnimationFrame(fit); }
 export function closeStage() {
   document.body.classList.remove('on-camera');
+  themeColor.content = '#ffffff';
   camera.hidden = true;
   wait('');
   ctx.clearRect(0, 0, overlay.width, overlay.height);
@@ -36,12 +43,18 @@ export function shapeStage(aspect, mirrored) {
 
 // Covers the camera while something is loading. done: 0 to 1, or null when unknown.
 export function wait(text, done = null) {
-  $('#camera-wait').hidden = !text;
+  const el = $('#camera-wait');
+  if (!text && !el.hidden && !camera.hidden) fadeAway(el, { opacity: [1, 0] }, { duration: 280 });
+  el.hidden = !text;
+  if (!text) return;
   $('#camera-wait-text').textContent = text;
-  $('#camera-wait-bar').style.transform = `scaleX(${done == null ? 0.06 : Math.max(0.06, done)})`;
+  el.classList.toggle('unknown', done == null);
+  $('#camera-wait-bar').style.transform = done == null ? '' : `scaleX(${Math.max(0.06, done)})`;
 }
 
 const LEGS = POSE_CONNECTIONS.filter(([a, b]) => a >= 23 && b >= 23);
+
+const marks = []; // the marks on the floor glide after the feet: { x, y } per athlete
 
 // slots: Engine.slots. ready: per athlete, or null to leave out the marks on the floor.
 // spots: where to stand for athletes who are not in view yet, as fractions across.
@@ -55,6 +68,10 @@ export function draw(slots, ready, mirrored) {
       let x = (i + 0.5) / slots.length, y = 0.88;
       if (mirrored) x = 1 - x;
       if (P) { x = (P[31].x + P[32].x + P[29].x + P[30].x) / 4; y = Math.min(0.97, Math.max(P[29].y, P[30].y, P[31].y, P[32].y)); }
+      const m = marks[i] ??= { x, y };
+      m.x += 0.3 * (x - m.x);
+      m.y += 0.3 * (y - m.y);
+      ({ x, y } = m);
       ctx.beginPath();
       ctx.ellipse(x * W, y * H, Math.min(0.13, 0.3 / slots.length) * W, 3.6 * unit, 0, 0, Math.PI * 2);
       ctx.globalAlpha = P ? 0.45 : 0.3;

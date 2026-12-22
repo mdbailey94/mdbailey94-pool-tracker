@@ -1,5 +1,6 @@
 // Shows a saved replay: one still for a tile, or a player.
 
+import { calm } from './motion.js';
 import { loadClip } from '../clips.js';
 
 const decoded = new Map(); // the few replays being looked at, by jump
@@ -22,11 +23,19 @@ async function open(id) {
 }
 export const forgetClips = () => decoded.clear();
 
-function frame(canvas, clip, i) {
+// at: which still, from 0; between two of them the picture blends from one into the next.
+function frame(canvas, clip, at) {
   if (canvas.width !== clip.w) Object.assign(canvas, { width: clip.w, height: clip.h });
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d'), i = Math.floor(at), p = at - i;
   g.setTransform(clip.mirrored ? -1 : 1, 0, 0, 1, clip.mirrored ? clip.w : 0, 0);
-  g.drawImage(clip.image, (i % clip.cols) * clip.w, Math.floor(i / clip.cols) * clip.h, clip.w, clip.h, 0, 0, clip.w, clip.h);
+  const paint = (k, alpha) => {
+    g.globalAlpha = alpha;
+    g.drawImage(clip.image, (k % clip.cols) * clip.w, Math.floor(k / clip.cols) * clip.h, clip.w, clip.h, 0, 0, clip.w, clip.h);
+  };
+  paint(i, 1);
+  // Quicker in the middle: less time with both to be seen.
+  if (p > 0.02 && i + 1 < clip.times.length) paint(i + 1, p * p * (3 - 2 * p));
+  g.globalAlpha = 1;
 }
 
 // The top of the jump. Returns whether there was a picture.
@@ -42,20 +51,26 @@ export async function still(canvas, id) {
 export async function player(canvas, slider, id) {
   const clip = await open(id);
   if (!clip) return false;
-  const { times } = clip, span = times.at(-1) - times[0];
-  slider.max = times.length - 1;
-  let from = performance.now(), held = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  slider.oninput = () => { held = true; frame(canvas, clip, Number(slider.value)); };
-  if (held) { slider.value = Math.floor(times.length / 2); slider.oninput(); }
+  const { times } = clip, last = times.length - 1, span = times[last] - times[0];
+  const show = (i) => { frame(canvas, clip, i); slider.style.setProperty('--at', i / last); };
+  Object.assign(slider, { max: last, step: 'any' });
+  let held = calm();
+  slider.oninput = () => { held = true; show(Number(slider.value)); };
+  // Let go between two stills, it settles on the nearer one: a sharp picture to look at.
+  slider.onchange = () => { slider.value = Math.round(Number(slider.value)); show(Number(slider.value)); };
+  slider.value = held ? Math.round(last / 2) : 0;
+  show(Number(slider.value));
+  const from = performance.now();
   const tick = (now) => {
     if (!canvas.isConnected || held) return;
-    const at = times[0] + (((now - from) / 3000) % (span + 0.25));
-    let i = times.findIndex((t) => t > at);
-    i = i < 0 ? times.length - 1 : Math.max(0, i - 1);
-    if (Number(slider.value) !== i || !tick.drawn) { slider.value = i; frame(canvas, clip, i); tick.drawn = true; }
+    const at = times[0] + Math.min(span, (Math.max(0, now - from) / 3000) % (span + 0.25)); // rests on the last still
+    let i = 0;
+    while (i < last - 1 && times[i + 1] <= at) i += 1;
+    const where = Math.min(last, i + (at - times[i]) / (times[i + 1] - times[i]));
+    slider.value = where;
+    show(where);
     requestAnimationFrame(tick);
   };
-  from = performance.now();
   requestAnimationFrame(tick);
   return true;
 }

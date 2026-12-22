@@ -1,5 +1,5 @@
 // One short sound per counted jump. Each athlete has their own note, so a coach can hear
-// who was counted without looking. A doubtful jump gets a second, lower note.
+// who was counted without looking. A doubtful jump ends on a lower note; a new best climbs.
 
 const NOTES = [659.25, 880, 1174.66]; // E5, A5, D6: athletes 1, 2, 3
 let ctx = null;
@@ -26,13 +26,15 @@ function note(freq, at, length = 0.16, level = 0.5) {
   o.stop(at + length + 0.02);
 }
 
-export function playJump(athlete, doubtful = false) {
+export function playJump(athlete, { doubtful = false, best = false } = {}) {
   try {
     if (!ctx) return;
     if (ctx.state !== 'running') ctx.resume(); // iPhones pause sound after a call or Siri
     const f = NOTES[athlete % NOTES.length], t = ctx.currentTime;
     note(f, t);
-    if (doubtful) note(f / 2, t + 0.15, 0.22); else note(f * 1.5, t + 0.09, 0.2, 0.35);
+    if (doubtful) { note(f / 2, t + 0.15, 0.22); return; }
+    note(f * 1.5, t + 0.09, 0.2, 0.35);
+    if (best) note(f * 2, t + 0.18, 0.32, 0.35);
   } catch { /* sound is optional */ }
 }
 

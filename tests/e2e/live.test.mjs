@@ -141,7 +141,7 @@ test('settings changed while the camera is starting take effect; replays off kee
   const { page, problems } = await openApp(browser, site.url, { sim });
   await page.evaluate(() => { // a camera that takes its time
     const open = navigator.mediaDevices.getUserMedia;
-    navigator.mediaDevices.getUserMedia = async (c) => { (window.__asked ??= []).push(c.video.facingMode?.ideal); await new Promise((ok) => { setTimeout(ok, 700); }); return open(c); };
+    navigator.mediaDevices.getUserMedia = async (c) => { (window.__asked ??= []).push(c.video.facingMode?.ideal); await new Promise((ok) => { setTimeout(ok, 2500); }); return open(c); };
   });
   await page.click('#start');
   await page.click('#camera-settings');

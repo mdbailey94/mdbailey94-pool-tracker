@@ -1,5 +1,7 @@
 // Small helpers shared by the screens.
 
+import { POP, fadeAway, leavePage, moveSheet, play } from './motion.js';
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,24 +18,33 @@ export const ICONS = {
 const page = $('#page');
 // Draws a page. Its scroll position starts at the top unless the page is only redrawn.
 export function show(html, { keepScroll = false } = {}) {
+  if (!keepScroll) leavePage();
   page.innerHTML = html;
   if (!keepScroll) window.scrollTo(0, 0);
   return page;
 }
 
-// A panel over the page. Closes with its button, a tap outside or when the screen changes.
+// A panel over the page. Closes with its button, a tap outside, a pull down or when the
+// screen changes.
 export function sheet(html, { onClose } = {}) {
-  const d = document.createElement('dialog');
+  const d = document.createElement('dialog'), native = d.close.bind(d);
   d.innerHTML = html;
   document.body.append(d);
-  d.addEventListener('click', (ev) => { if (ev.target === d || ev.target.closest('[data-close]')) d.close(); });
-  d.addEventListener('close', () => {
-    const t = $('#toast');
+  let leave = null;
+  const closed = () => {
+    if (!leave) return;
+    const t = $('#toast'), out = leave;
+    leave = null;
     if (d.contains(t)) document.body.append(t); // a message still showing outlives the sheet
-    d.remove();
+    out();
     onClose?.();
-  });
+  };
+  d.close = () => { native(); closed(); };
+  d.addEventListener('close', closed); // closed by the browser itself
+  d.addEventListener('cancel', (ev) => { ev.preventDefault(); d.close(); });
+  d.addEventListener('click', (ev) => { if (ev.target === d || ev.target.closest('[data-close]')) d.close(); });
   d.showModal();
+  leave = moveSheet(d, { close: () => d.close() });
   return d;
 }
 
@@ -46,8 +57,14 @@ export function toast(text, { action, onAction, ms = 6000 } = {}) {
   el.className = `toast${action ? '' : ' plain'}`;
   el.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
   el.hidden = false;
-  const hide = () => { el.hidden = true; document.body.append(el); };
-  if (action) $('button', el).onclick = () => { hide(); onAction(); };
-  toastTimer = setTimeout(hide, ms);
+  play(el, [{ transform: 'translate(-50%, 90px)' }, { transform: 'translate(-50%, 0)' }], { duration: 520, easing: POP });
+  if (action) $('button', el).onclick = () => { hideToast(); onAction(); };
+  toastTimer = setTimeout(hideToast, ms);
 }
-export const hideToast = () => { const el = $('#toast'); el.hidden = true; document.body.append(el); };
+export function hideToast() {
+  const el = $('#toast');
+  clearTimeout(toastTimer);
+  if (!el.hidden) fadeAway(el, { opacity: [1, 0], transform: ['none', 'translateY(24px)'] });
+  el.hidden = true;
+  document.body.append(el);
+}

@@ -84,7 +84,7 @@ There is nothing to build and there are no dependencies. The camera needs HTTPS 
 
 | Files | What they do |
 |---|---|
-| `src/app.js`, `src/ui/` | The screens |
+| `src/app.js`, `src/ui/` | The screens; `motion.js` has everything that moves |
 | `src/engine.js` | One frame of bodies in, jumps per athlete out |
 | `src/jump.js` | Finds jumps and works out height and range |
 | `src/identity.js`, `src/looks.js` | Who is who |

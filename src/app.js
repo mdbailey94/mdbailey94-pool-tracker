@@ -71,4 +71,3 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 onRoute(route);
-route();

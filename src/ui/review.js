@@ -1,6 +1,7 @@
 // Review: every jump by athlete, to read out, write down or put right.
 
 import { $, $$, ICONS, esc, sheet, show, toast } from './dom.js';
+import { arrive, carry, play, POP, rearrange, runTo, tick } from './motion.js';
 import { go } from './route.js';
 import { forgetClips, player, still } from './replay-view.js';
 import { day, height, jumps as jumpsText, time } from '../format.js';
@@ -23,13 +24,24 @@ export function reviewPage(id, { onMore }) {
   // that ended the change still finds its target.
   const act = (label, { redraw = true } = {}) => {
     if (!label || !save()) return;
-    if (redraw) draw(true); else $('#undo').hidden = false;
+    if (redraw) redrawn();
+    const back = $('#undo');
+    if (back?.hidden) { back.hidden = false; play(back, { transform: ['scale(.4)', 'none'] }, { duration: 480, easing: POP }); }
+    tick();
     toast(label, { action: 'Undo', onAction: undo });
   };
   const undo = () => {
     const label = session.undo();
-    if (label) { draw(true); if (save()) toast(`Undone: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, { ms: 2500 }); }
+    if (label) { redrawn(); if (save()) toast(`Undone: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, { ms: 2500 }); }
   };
+
+  // Draws the page again and shows what changed: jumps move to their new place, numbers run.
+  function redrawn() {
+    const root = $('#page'), figures = () => $$('.lane .figure b', root), was = figures().map((b) => b.textContent);
+    rearrange(root, '.tile', (b) => b.dataset.jump, () => draw(true));
+    const now = figures();
+    if (now.length === was.length) now.forEach((b, i) => runTo(b, was[i]));
+  }
 
   const tile = (j, i, best) => `<li><button class="tile${j === best ? ' best' : ''}" type="button" data-jump="${esc(j.id)}"
       aria-label="Jump ${i + 1}, ${height(shownHeight(j), unit())} ${unit()}${j === best ? ', best' : ''}${needsCheck(j) ? ', needs checking' : ''}">
@@ -67,7 +79,7 @@ export function reviewPage(id, { onMore }) {
       b.onclick = () => openJump(session.find(b.dataset.jump));
     });
     loadPictures(page);
-    $('#more', page).onclick = () => onMore(session);
+    $('#more', page).onclick = () => { carry($$('.lane-head', page)); onMore(session); };
     $('#csv', page).onclick = () => shareFile(`jumps-${session.startedAt.slice(0, 10)}.csv`, toCSV([session.toRecord()]));
     const del = $('#delete', page);
     del.onclick = () => {
@@ -111,5 +123,7 @@ export function reviewPage(id, { onMore }) {
   }
 
   draw();
+  // Straight from the camera, the athletes' panels fold up into these headings.
+  if (arrive($$('.lane-head', $('#page')))) $$('.lane-sum, .tiles, .page > .row', $('#page')).forEach((el) => play(el, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 160, fill: 'backwards' }));
   return () => loadPictures($('#page')); // for replays that were still being saved
 }

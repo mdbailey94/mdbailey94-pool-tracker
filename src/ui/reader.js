@@ -1,7 +1,7 @@
 // Measures a recorded video: every frame is read, then the whole clip is judged at once.
 
 import { $ } from './dom.js';
-import { closeStage, draw, openStage, shapeStage, video, wait } from './stage.js';
+import { camera, closeStage, draw, openStage, shapeStage, video, wait } from './stage.js';
 import { VideoSource, keepAwake } from '../capture.js';
 import { saveClip } from '../clips.js';
 import { Engine } from '../engine.js';
@@ -21,6 +21,7 @@ export async function readVideo(file, { onDone }) {
   const n = settings.athletes, release = await keepAwake();
   const end = (session, message) => { cancel = null; source.close(); release(); closeStage(); onDone(session, message); };
   cancel = () => { stopped = true; end(null); };
+  camera.style.setProperty('--p', 0);
   openStage('reading');
   $('#slabs').innerHTML = $('#tags').innerHTML = '';
   $('#camera-go').textContent = 'Cancel';
@@ -40,6 +41,7 @@ export async function readVideo(file, { onDone }) {
           const { poses } = model.detect(v, t);
           const { slots } = engine.frame({ t, poses, looks: k++ % 3 && !engine.wantsLooks ? null : looks.sample(v, poses) });
           draw(slots, null, false);
+          camera.style.setProperty('--p', Math.min(1, t / (v.duration || 1)));
           $('#camera-note').innerHTML = `Reading the video, ${Math.round((100 * t) / (v.duration || 1))}%<small>${source.fps ? `${source.fps} frames a second. Every frame is measured` : ''}</small>`;
         } catch (e) { dropModel(); no(e); }
       });
