@@ -7,7 +7,7 @@ import { saveClip } from '../clips.js';
 import { Engine } from '../engine.js';
 import { LONG_VIEW } from '../level.js';
 import { Looks } from '../looks.js';
-import { loadModel } from '../model.js';
+import { dropModel, loadModel } from '../model.js';
 import { WINDOW, cutFromVideo } from '../replay.js';
 import { Session } from '../session.js';
 import { newSession, persist, settings, tidyClips } from '../state.js';
@@ -41,7 +41,7 @@ export async function readVideo(file, { onDone }) {
           const { slots } = engine.frame({ t, poses, looks: k++ % 3 && !engine.wantsLooks ? null : looks.sample(v, poses) });
           draw(slots, null, false);
           $('#camera-note').innerHTML = `Reading the video, ${Math.round((100 * t) / (v.duration || 1))}%<small>${source.fps ? `${source.fps} frames a second. Every frame is measured` : ''}</small>`;
-        } catch (e) { no(e); }
+        } catch (e) { dropModel(); no(e); }
       });
     });
     if (stopped) return;
@@ -61,8 +61,8 @@ export async function readVideo(file, { onDone }) {
       }
     }
     if (stopped) return;
-    persist(session);
-    end(session, rate > 1 ? `Slow motion found: the clip plays ${rate} times slower than real life` : '');
+    const saved = persist(session);
+    end(session, !saved ? 'The phone is out of storage, so this session is not saved. Export it now' : rate > 1 ? `Slow motion found: the clip plays ${rate} times slower than real life` : '');
     tidyClips();
   } catch (e) {
     if (!stopped) end(null, e?.message || 'That video could not be read.');
@@ -70,4 +70,5 @@ export async function readVideo(file, { onDone }) {
 }
 
 export const cancelReading = () => cancel?.();
+$('#camera-go').addEventListener('click', cancelReading); // it says Cancel while a video is read
 export const reading = () => Boolean(cancel);

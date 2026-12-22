@@ -102,7 +102,7 @@ export const knownNames = (sessions) => athleteHistory(sessions).map((p) => p.na
 
 // A leading = + - @ would run as a formula when the file is opened in a spreadsheet.
 const cell = (v) => {
-  const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
+  const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? `'${v}` : String(v);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

@@ -12,7 +12,7 @@ export function loadModel(n) {
     const { createPoseTracker } = await import('./pose.js');
     try { old?.close(); } catch { /* already gone */ }
     const made = await createPoseTracker({ numPoses: n });
-    if (starting !== mine) { made.close(); return loadModel(forCount); } // the number changed meanwhile
+    if (starting !== mine) { made.close(); return loadModel(forCount || n); } // the number changed meanwhile
     tracker = made;
     starting = null;
     return made;
@@ -20,6 +20,13 @@ export function loadModel(n) {
   starting = mine;
   mine.catch(() => { if (starting === mine) { starting = null; forCount = 0; } });
   return mine;
+}
+
+// Throws the model away, for when it has stopped working.
+export function dropModel() {
+  try { tracker?.close(); } catch { /* it is broken */ }
+  tracker = starting = null;
+  forCount = 0;
 }
 
 let timer;

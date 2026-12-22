@@ -110,7 +110,7 @@ export class Engine {
 
   // A jump that has landed but was still being confirmed when the session was ended.
   flush() {
-    return this.slots.map((s, i) => { const j = s.detector.flush(); return j && this.report(j, i, !s.sure); }).filter(Boolean);
+    return this.slots.map((s, i) => { const j = s.detector.flush(); return j && this.report(j, i, s.unsureAt > j.takeoffT - 0.5); }).filter(Boolean);
   }
 
   // Recording: measure every athlete's whole track. Returns { rate, jumps }.

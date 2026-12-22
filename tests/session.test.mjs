@@ -115,4 +115,7 @@ test('CSV: one row per jump, and a name can never run as a formula', () => {
   assert.match(rows[0], /^session_started,jump,athlete,name,time,height_cm,height_in,/);
   assert.match(rows[1], /,"'=HYPERLINK\(""x""\),1",/);
   assert.match(rows[2], /,2,,,50\.0,19\.7,/);
+  // Numbers stay numbers, below zero as well.
+  const less = store.toCSV([{ ...s.toRecord(), jumps: [jump('z', 0, 0.4, { offsetM: -0.02 })] }]);
+  assert.match(less, /,38\.0,15\.0,,,-2\.0,/);
 });

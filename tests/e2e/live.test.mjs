@@ -136,6 +136,38 @@ test('says when the setup is too poor to measure, and never turns green then', a
   await stage(page, 'live');
 });
 
+test('settings changed while the camera is starting take effect; replays off keeps no pictures', async () => {
+  const sim = simulate('front, at the same time', { seed: 3 });
+  const { page, problems } = await openApp(browser, site.url, { sim });
+  await page.evaluate(() => { // a camera that takes its time
+    const open = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async (c) => { (window.__asked ??= []).push(c.video.facingMode?.ideal); await new Promise((ok) => { setTimeout(ok, 700); }); return open(c); };
+  });
+  await page.click('#start');
+  await page.click('#camera-settings');
+  await page.click('[data-set="facing"][data-value="environment"]');
+  await page.click('[data-set="replays"][data-value="false"]');
+  await page.click('[data-close]');
+  await counted(page, 3, 20000);
+  assert.deepEqual(await page.evaluate(() => window.__asked), ['user', 'environment']);
+  await page.click('#camera-go');
+  await page.waitForSelector('.lanes');
+  await page.waitForTimeout(500);
+  assert.equal(await page.$$eval('.tile.pictured', (e) => e.length), 0);
+  assert.deepEqual(problems, []);
+});
+
+test('tracking that breaks is reported, and starting again works', async () => {
+  const sim = simulate('front, at the same time', { seed: 3 });
+  const { page } = await openApp(browser, site.url, { sim });
+  await page.evaluate(() => { window.__breakModel = true; });
+  await page.click('#start');
+  await page.waitForSelector('.error');
+  assert.match(await page.textContent('.error'), /Tracking stopped/);
+  await page.click('#start');
+  await counted(page, 3, 20000);
+});
+
 test('an empty room says where to put the phone; a blocked camera says what to do', async () => {
   const { page } = await openApp(browser, site.url, {});
   await page.click('#start');

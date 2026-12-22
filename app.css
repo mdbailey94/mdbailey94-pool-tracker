@@ -123,6 +123,7 @@ body.on-camera { overflow: hidden; background: #000; }
 .tag p { display: flex; align-items: center; justify-content: center; gap: .3em; min-height: 1.35em; padding: .1em .15em .16em; font: 700 clamp(22px, 17cqw, 60px)/.92 var(--num); text-align: center; }
 .tag b { opacity: .6; }
 .tag.ok { background: var(--go); color: #fff; }
+@media (orientation: portrait) { .tag p { flex-direction: column; gap: 0; padding: .16em .1em .2em; font-size: clamp(26px, 27cqw, 60px); } }
 .camera[data-stage="reading"] .tags, .camera[data-stage="live"] .tags { display: none; }
 
 /* Live: one slab per athlete. The number is as large as the slab allows. */
@@ -134,9 +135,9 @@ body.on-camera { overflow: hidden; background: #000; }
 .slab:last-child .slab-in { padding-right: max(4cqw, var(--safe-r)); }
 .slab-head, .slab-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 700 clamp(18px, min(11cqw, 13cqh), 64px)/1 var(--num); white-space: nowrap; }
 .slab-foot { font-weight: 600; font-size: clamp(16px, min(9.5cqw, 11cqh), 52px); }
-.slab-num { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; font: 700 min(76cqw, 84cqh)/.74 var(--num); letter-spacing: -.015em; }
+.slab-num { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; font: 700 min(76cqw, 80cqh)/.74 var(--num); letter-spacing: -.015em; }
 .slab-num span { font-size: .42em; align-self: flex-start; margin-top: .37em; letter-spacing: 0; line-height: 1; }
-.slab-num.long { font-size: min(58cqw, 84cqh); }
+.slab-num.long { font-size: min(58cqw, 80cqh); }
 .slab-num.none { opacity: .28; }
 .slab.gone { background: repeating-linear-gradient(135deg, var(--lane) 0 22px, color-mix(in srgb, var(--lane) 72%, #fff) 22px 44px); }
 .slab.air .slab-head { color: #fff; }
@@ -195,7 +196,7 @@ dialog[open] { animation: rise .2s ease-out; }
 .replay { display: grid; gap: 8px; }
 .replay canvas { width: 100%; max-height: 44dvh; object-fit: contain; border-radius: 10px; background: var(--wash); }
 .replay input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--ink); }
-.big { display: flex; align-items: baseline; gap: 14px; font: 700 84px/.85 var(--num); font-variant-numeric: tabular-nums; }
+.big { display: flex; align-items: center; gap: 14px; font: 700 84px/.85 var(--num); font-variant-numeric: tabular-nums; }
 .big small { font: 500 17px/1.3 Barlow, sans-serif; color: var(--ink-2); }
 .reasons { display: grid; gap: 6px; padding-left: 14px; border-left: 4px solid var(--ink); }
 .move { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }

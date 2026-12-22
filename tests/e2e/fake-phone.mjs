@@ -22,6 +22,9 @@ export class PoseLandmarker {
   setOptions() {}
   close() {}
   detectForVideo(video, ts, done) {
+    if (window.__breakModel) this.broken = true; // for good, as when the graphics context is lost
+    window.__breakModel = false;
+    if (this.broken) throw new Error('context lost');
     const S = window.__scene;
     let poses = [];
     if (S) {

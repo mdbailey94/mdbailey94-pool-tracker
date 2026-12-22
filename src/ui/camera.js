@@ -7,7 +7,7 @@ import { VideoSource, keepAwake } from '../capture.js';
 import { Engine } from '../engine.js';
 import { LONG_VIEW } from '../level.js';
 import { Looks } from '../looks.js';
-import { loadModel, modelStored } from '../model.js';
+import { dropModel, loadModel, modelStored } from '../model.js';
 import { ReplayBuffer, WINDOW } from '../replay.js';
 import { saveClip } from '../clips.js';
 import { cameraElevation, errorAt, facing, horizonTilt, phoneIssues, placementHint } from '../setup.js';
@@ -38,34 +38,47 @@ export async function startCamera({ session = null, onDone, onPictures = () => {
   hideToast();
   const n = session?.athletes ?? settings.athletes;
   run = { session: session || newSession(n), n, began: performance.now(), engine: null, ready: new Array(n).fill(false), readySince: null, pending: [], frames: 0 };
-  const mine = run;
   run.hurry = new Promise((ok) => { run.stopWaiting = ok; }); // when the session ends, so does any wait for a replay
   openStage('setup');
   buildTags(n);
   $('#camera-go').textContent = 'Start';
-  note('Starting the camera');
+  loadModel(n).catch(() => { /* reported by connect */ });
+  await connect();
+}
+
+// Opens the camera and starts measuring. Runs again when the camera is changed, even while
+// it was still starting: the latest call wins.
+async function connect() {
+  const mine = run, turn = mine.turn = (mine.turn || 0) + 1, stale = () => run !== mine || mine.turn !== turn;
   try {
-    const stored = modelStored();
-    const [info] = await Promise.all([
-      source.openCamera({ facing: settings.facing, wide: settings.wide }).then((i) => {
-        if (run === mine) { shapeStage(i.aspect, mirrored()); wait(''); }
-        return i;
-      }),
-      stored.then((yes) => { if (!yes && run === mine && !run.engine) wait('Getting the tracking model. This happens once'); }),
-    ]);
-    if (run !== mine) return;
-    note('Starting the tracking');
-    run.pose = await loadModel(n);
-    if (run !== mine) return;
-    wait('');
-    run.release = await keepAwake();
-    if (run !== mine) { mine.release?.(); return; }
-    beginTracking(info.aspect);
+    note('Starting the camera');
+    const { aspect } = await source.openCamera({ facing: settings.facing, wide: settings.wide });
+    if (stale()) return;
+    shapeStage(aspect, mirrored());
+    if (!mine.pose) {
+      note('Starting the tracking');
+      modelStored().then((yes) => { if (!yes && !stale() && !mine.pose) wait('Getting the tracking model. This happens once'); });
+      mine.pose = await loadModel(mine.n);
+      if (stale()) return;
+      wait('');
+    }
+    if (!mine.release) {
+      const release = await keepAwake();
+      if (run !== mine) { release(); return; }
+      mine.release = release;
+      if (stale()) return;
+    }
+    beginTracking(aspect);
   } catch (e) {
-    if (run !== mine) return;
-    stopCamera();
-    leave(null, cameraMessage(e));
+    if (!stale()) giveUp(cameraMessage(e));
   }
+}
+
+// Ends the session early, keeping what has been counted.
+function giveUp(message) {
+  const { session } = run;
+  stopCamera();
+  leave(session.jumps.length ? session : null, message);
 }
 
 const mirrored = () => settings.facing === 'user';
@@ -75,7 +88,8 @@ function beginTracking(aspect) {
   run.engine = new Engine({ athletes: run.n, aspect, mirrored: mirrored(), longView: lensView(), lockWhenSeen: camera.dataset.stage === 'live' });
   run.aspect = aspect;
   run.looks = new Looks();
-  run.replay = settings.replays ? new ReplayBuffer() : null;
+  run.replay = null;
+  run.looksAt = run.readySince = null; // the new picture may run on another clock
   source.start(onFrame);
 }
 
@@ -93,9 +107,9 @@ function onFrame(v, t) {
   const { engine } = run;
   let poses;
   try { ({ poses } = run.pose.detect(v, t)); } catch (e) { fail(e); return; }
-  run.replay?.add(v, t);
+  if (settings.replays) (run.replay ??= new ReplayBuffer()).add(v, t); else run.replay = null;
   let looks = null;
-  if (engine.wantsLooks || !(t - run.looksAt < 0.2)) { looks = run.looks.sample(v, poses); run.looksAt = t; }
+  if (engine.wantsLooks || run.looksAt == null || t - run.looksAt >= 0.2) { looks = run.looks.sample(v, poses); run.looksAt = t; }
   const lean = tilt && { tilt: tilt.elevation, roll: mirrored() ? -tilt.roll : tilt.roll };
   const { slots, jumps } = engine.frame({ t, poses, looks, ...lean });
   run.frames += 1;
@@ -108,10 +122,8 @@ function onFrame(v, t) {
 
 function fail(e) {
   console.error(e);
-  source.stop();
-  const { session } = run;
-  stopCamera();
-  leave(session.jumps.length ? session : null, 'Tracking stopped unexpectedly. Start again to carry on.');
+  dropModel(); // it may be broken for good: the next start makes a new one
+  giveUp('Tracking stopped unexpectedly. Start again to carry on.');
 }
 
 // ---- setup
@@ -198,9 +210,14 @@ function liveFrame(slots) {
   draw(slots, null, mirrored());
 }
 
-function count(j, t) {
+function record(j) {
   const jump = Session.record(j, { offsetM: settings.offset });
   if (run.poor) jump.confidence = 'low';
+  return jump;
+}
+
+function count(j, t) {
+  const jump = record(j);
   run.session.fps = source.clock.fps;
   run.session.add(jump);
   if (!persist(run.session)) toast('The phone is out of storage, so this session is not being saved. Export it when you finish.', { ms: 10000 });
@@ -267,28 +284,18 @@ $('#camera-settings').innerHTML = ICONS.settings;
 $('#camera-go').onclick = () => { if (camera.dataset.stage === 'live') finish(); else if (run?.engine) goLive(); };
 $('#camera-settings').onclick = () => openSettings({ hasWide: source.hasWide, onCamera: reopen });
 
-async function reopen() {
+function reopen() {
   if (!run) return;
   source.stop();
   tilt = null;
-  try {
-    const mine = run, info = await source.openCamera({ facing: settings.facing, wide: settings.wide });
-    if (run !== mine) return;
-    shapeStage(info.aspect, mirrored());
-    if (run.pose) beginTracking(info.aspect);
-  } catch (e) {
-    if (e?.name === 'SupersededError' || !run) return;
-    const { session } = run;
-    stopCamera();
-    leave(session.jumps.length ? session : null, cameraMessage(e));
-  }
+  connect();
 }
 
 export async function finish() {
   if (!run) return;
   const { session, engine, pending } = run;
   run.stopWaiting();
-  engine?.flush().forEach((j) => { session.add(Session.record(j, { offsetM: settings.offset })); });
+  engine?.flush().forEach((j) => session.add(record(j)));
   if (session.jumps.length) { persist(session); askToKeep(); }
   stopCamera();
   leave(session.jumps.length ? session : null);

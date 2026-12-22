@@ -35,13 +35,14 @@ async function sheet(stills, box, jump, mirrored) {
 }
 
 export class ReplayBuffer {
-  constructor() { this.n = Math.ceil(FPS * SECONDS); this.clear(); }
+  constructor() { this.n = Math.ceil(FPS * SECONDS); this.every = 1 / FPS; this.cost = 0; this.clear(); }
 
   clear() { this.stills = []; this.next = 0; this.last = -Infinity; }
 
-  // Called for every frame; keeps about 20 a second.
+  // Called for every frame; keeps about 20 a second, or 10 where drawing them is slow: the
+  // measuring comes first.
   add(video, t) {
-    if (t - this.last < 1 / FPS - 0.004) return;
+    if (t - this.last < this.every - 0.004) return;
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw) return;
     const k = LONG / Math.max(vw, vh), w = Math.round(vw * k), h = Math.round(vh * k);
@@ -52,7 +53,11 @@ export class ReplayBuffer {
       this.clear();
     }
     const i = this.next, x = (i % this.across) * w, y = Math.floor(i / this.across) * h;
+    const began = performance.now();
     this.ctx.drawImage(video, x, y, w, h);
+    // Averaged over a second or so, and one long pause counts for little.
+    this.cost += 0.05 * (Math.min(15, performance.now() - began) - this.cost);
+    if (this.cost > 5) this.every = 2 / FPS; else if (this.cost < 3) this.every = 1 / FPS;
     this.stills[i] = { source: this.canvas, x, y, w, h, t };
     this.next = (i + 1) % this.n;
     this.last = t;

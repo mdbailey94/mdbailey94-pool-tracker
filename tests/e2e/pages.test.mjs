@@ -45,6 +45,37 @@ test('sessions from earlier versions open, can be named, and then have a history
   assert.deepEqual(problems, []);
 });
 
+test('naming one athlete after another: the tap that ends one name starts the next', async () => {
+  const { page, problems } = await openApp(browser, site.url, { device: IPHONE_UPRIGHT, storage: { 'jump-height-sessions': OLD } });
+  await page.evaluate(() => { history.pushState({ at: '#/review/old-3' }, ''); dispatchEvent(new PopStateEvent('popstate')); });
+  await page.click('[data-name="0"]');
+  await page.keyboard.type('Test A');
+  await page.click('[data-name="2"]');
+  await page.keyboard.type('Test C');
+  await page.click('[data-jump]'); // straight from typing to a jump
+  await page.waitForSelector('dialog[open]');
+  assert.match(await page.textContent('dialog h2'), /Test A, jump 1/);
+  await page.click('[data-close]');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['jump-height-sessions'])[0].names), ['Test A', '', 'Test C']);
+  await page.click('#undo');
+  assert.deepEqual([await page.inputValue('[data-name="0"]'), await page.inputValue('[data-name="2"]')], ['Test A', '']);
+  // A deleted session is gone, also for the back gesture.
+  await page.click('#delete');
+  await page.click('#delete');
+  await page.waitForSelector('#start');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage['jump-height-sessions']).length), 1);
+  assert.deepEqual(problems, []);
+});
+
+test('reading a video can be cancelled', async () => {
+  const { page } = await openApp(browser, site.url, { sim: simulate('front, at the same time', { seed: 5 }) });
+  await page.setInputFiles('#file', fileURLToPath(new URL('../fixtures/blank-30fps.webm', import.meta.url)));
+  await page.waitForFunction(() => /Reading the video/.test(document.querySelector('#camera-note').textContent));
+  await page.click('#camera-go');
+  await page.waitForSelector('#start');
+  assert.equal(await page.$eval('#camera', (e) => e.hidden), true);
+});
+
 test('controls are large enough for a thumb, and no page scrolls sideways', async () => {
   const { page } = await openApp(browser, site.url, { device: IPHONE_UPRIGHT, storage: { 'jump-height-sessions': OLD } });
   const check = async (name) => {

@@ -2,6 +2,7 @@ import { $, $$, ICONS, sheet, toast } from './dom.js';
 import { signed } from '../format.js';
 import { set, settings } from '../state.js';
 import { deleteAllClips } from '../clips.js';
+import { forgetClips } from './replay-view.js';
 
 const choice = (key, options, current) => `<div class="seg" role="group">${options.map(([v, text]) => `<button type="button" data-set="${key}" data-value="${v}" aria-pressed="${String(current) === String(v)}">${text}</button>`).join('')}</div>`;
 
@@ -41,7 +42,7 @@ export function openSettings({ hasWide = false, onCamera, onChange } = {}) {
     });
     const wipe = $('[data-wipe]', d);
     wipe.onclick = async () => {
-      if (wipe.dataset.sure) { await deleteAllClips(); toast('Replays deleted'); render(); } else { wipe.dataset.sure = '1'; wipe.textContent = 'Tap again to delete all replays'; }
+      if (wipe.dataset.sure) { await deleteAllClips(); forgetClips(); toast('Replays deleted'); render(); } else { wipe.dataset.sure = '1'; wipe.textContent = 'Tap again to delete all replays'; }
     };
   };
   render();

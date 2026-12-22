@@ -1,6 +1,6 @@
 // Jump Height: which screen is showing, and how one leads to the next.
 
-import { $$, toast } from './ui/dom.js';
+import { $$, hideToast, toast } from './ui/dom.js';
 import { go, here, mark, onRoute } from './ui/route.js';
 import { homePage } from './ui/home.js';
 import { cameraRunning, finish, startCamera } from './ui/camera.js';
@@ -31,6 +31,7 @@ function route() {
   // The back gesture during a session ends it and lands on its review.
   if (cameraRunning()) { finish(); return; }
   if (reading()) { cancelReading(); return; }
+  hideToast(); // its Undo belongs to the screen being left
   $$('dialog[open]').forEach((d) => d.close());
   const [, name, arg = ''] = here().split('/').map(decodeURIComponent);
   showNewPictures = null;

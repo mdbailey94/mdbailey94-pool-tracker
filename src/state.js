@@ -1,8 +1,8 @@
 // What the screens share: settings, and the session being worked on.
 
 import { Session } from './session.js';
-import { loadSessions, loadSettings, saveSession, saveSetting } from './store.js';
-import { pruneClips } from './clips.js';
+import { deleteSession, loadSessions, loadSettings, saveSession, saveSetting } from './store.js';
+import { deleteClips, pruneClips } from './clips.js';
 
 export const settings = loadSettings();
 export function set(key, value) { settings[key] = value; saveSetting(key, value); }
@@ -19,6 +19,11 @@ export function openSession(id) {
 
 export function newSession(athletes) { current = new Session({ athletes }); return current; }
 export const persist = (session = current) => saveSession(session.toRecord());
+export function dropSession(id) {
+  if (current?.id === id) current = null; // or it could be reopened, and saved again
+  deleteSession(id);
+  deleteClips(id);
+}
 export const tidyClips = () => pruneClips(loadSessions().map((s) => s.id));
 
 // The browser is asked not to clear this site's storage when space runs low.

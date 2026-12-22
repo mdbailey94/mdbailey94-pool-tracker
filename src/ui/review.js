@@ -2,14 +2,13 @@
 
 import { $, $$, ICONS, esc, sheet, show, toast } from './dom.js';
 import { go } from './route.js';
-import { player, still } from './replay-view.js';
-import { deleteClips } from '../clips.js';
+import { forgetClips, player, still } from './replay-view.js';
 import { day, height, jumps as jumpsText, time } from '../format.js';
 import { FLAGS } from '../jump.js';
 import { IDENTITY_FLAG } from '../engine.js';
 import { needsCheck, shownHeight, summary } from '../session.js';
-import { openSession, persist, settings } from '../state.js';
-import { deleteSession, knownNames, loadSessions, shareFile, toCSV } from '../store.js';
+import { dropSession, openSession, persist, settings } from '../state.js';
+import { knownNames, loadSessions, shareFile, toCSV } from '../store.js';
 
 const reason = (code) => (code === 'identity' ? IDENTITY_FLAG.text : FLAGS[code]);
 
@@ -19,15 +18,17 @@ export function reviewPage(id, { onMore }) {
   const unit = () => settings.unit;
   let pictures = false;
 
-  const act = (label) => { // after any change
-    if (!label) return;
-    if (!persist(session)) { toast('The phone is out of storage. This change was not saved.'); return; }
-    draw(true);
+  const save = () => persist(session) || (toast('The phone is out of storage. This change was not saved.'), false);
+  // After any change. redraw: false leaves the page as it is, so that a tap or the keyboard
+  // that ended the change still finds its target.
+  const act = (label, { redraw = true } = {}) => {
+    if (!label || !save()) return;
+    if (redraw) draw(true); else $('#undo').hidden = false;
     toast(label, { action: 'Undo', onAction: undo });
   };
   const undo = () => {
     const label = session.undo();
-    if (label) { persist(session); draw(true); toast(`Undone: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, { ms: 2500 }); }
+    if (label) { draw(true); if (save()) toast(`Undone: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, { ms: 2500 }); }
   };
 
   const tile = (j, i, best) => `<li><button class="tile${j === best ? ' best' : ''}" type="button" data-jump="${esc(j.id)}"
@@ -51,17 +52,16 @@ export function reviewPage(id, { onMore }) {
     const page = show(`<div class="page${pictures ? '' : ' no-picture'}">
       <header class="top"><a class="icon-btn" href="#/" aria-label="Home">${ICONS.back}</a>
         <h1>${esc(day(session.startedAt))}<small>${esc(time(session.startedAt))}, ${jumpsText(session.jumps.length)}${checks ? `, ${checks} to check` : ''}</small></h1>
-        ${session.past.length ? `<button class="icon-btn" id="undo" type="button" aria-label="Undo">${ICONS.undo}</button>` : ''}</header>
+        <button class="icon-btn" id="undo" type="button" aria-label="Undo" ${session.past.length ? '' : 'hidden'}>${ICONS.undo}</button></header>
       <datalist id="names">${knownNames(loadSessions()).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
       <div class="lanes" style="--n:${session.athletes}">${Array.from({ length: session.athletes }, (_, i) => lane(i)).join('')}</div>
       <div class="row"><button class="btn" id="more" type="button">Add more jumps</button>
         <button class="btn plain" id="csv" type="button">Export CSV</button>
         <button class="btn stop" id="delete" type="button">Delete session</button></div></div>`, { keepScroll });
-    const undoButton = $('#undo', page);
-    if (undoButton) undoButton.onclick = undo;
+    $('#undo', page).onclick = undo;
     $$('[data-name]', page).forEach((el) => {
       el.onkeydown = (ev) => { if (ev.key === 'Enter') el.blur(); };
-      el.onchange = () => act(session.rename(Number(el.dataset.name), el.value));
+      el.onchange = () => act(session.rename(Number(el.dataset.name), el.value), { redraw: false });
     });
     $$('[data-jump]', page).forEach((b) => {
       b.onclick = () => openJump(session.find(b.dataset.jump));
@@ -72,8 +72,8 @@ export function reviewPage(id, { onMore }) {
     const del = $('#delete', page);
     del.onclick = () => {
       if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = 'Delete session'; } }, 4000); return; }
-      deleteSession(session.id);
-      deleteClips(session.id);
+      dropSession(session.id);
+      forgetClips();
       go('#/', { replace: true });
     };
   }
