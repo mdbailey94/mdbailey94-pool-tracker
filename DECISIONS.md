@@ -42,6 +42,35 @@ Choices made while rebuilding the app, and why.
   belong to athletes 1, 2 and 3. Green only ever means ready, and red only ever means a problem.
 - **A jump marked Check does not count towards a best or average** until it is confirmed or moved, unless there is
   nothing better.
+- **Everything is one scoreboard.** Three full-height colour lanes run from the home screen through Setup and Live
+  to Review. A lane, a jumping figure and a very large condensed number are the only strong shapes.
+- **Setup shows, then says.** With nobody in view the picture has figures standing where the athletes should, and a
+  drawing from the side has the phone, its lean and the distance. What each athlete should do runs across the whole
+  top of the screen in two or three words with an arrow, to be read from 3 m.
+- **Too poor to measure takes over the top of the screen,** in place of the athletes' labels, with the fix first and
+  the reason second. The phone in the drawing leans as the real one does. **Start anyway** stays, less prominent.
+- **In Live every state has a shape and a word,** not only a colour: a curtain with an arrow while in the air, a
+  frame around the newest number, stripes when an athlete is missing, and one label at a time.
+- **The curtain stays up for at most half a second after landing.** Then the number is there, or it was no jump.
+- **The number before, the best and the count are shown,** as "was that better than my last one?" is what athletes
+  ask first. With one jump there is only the count.
+- **Finish takes two taps in two places,** as a ball or an elbow gives one. Jumps are counted in the meantime, and
+  after 6 seconds the question goes away. The back gesture still ends the session at once: nothing is lost by it, as
+  it opens the review, which can add more jumps.
+- **Review is one sheet of numbers,** a column for each athlete, or a line each with the phone on its side. That is
+  how it would be written on paper.
+- **Names are given on one sheet that hangs from the top,** clear of the keyboard. Names used before are buttons,
+  because the suggestion list of iPhones is hard to use. With names to choose from, the keyboard waits for a tap.
+- **Jumps marked Check are gone through on one sheet,** which moves on by itself after each answer.
+- **Messages drop over the page title,** never over the jumps, and leave Back free. After an undo the message offers
+  the next one, as it lies over the Undo button.
+- **Back goes to the screen this one was opened from,** also from the button on the page.
+- **"Up", "Down" or "Steady" compares the average of the last three sessions with the three before.** Averages say
+  more than bests, which are often one lucky jump. Less than 1 cm is called steady, as measuring is no finer. From 9
+  sessions on, the change since the first ones is given too, since slow progress hides between neighbours.
+- **The chart draws averages as a line and bests as dots.** Beyond 14 sessions the line is evened out over
+  neighbours; the dots are not.
+- **Text follows the phone's text size, up to half as large again.** Beyond that three columns no longer fit.
 - **History goes by name.** Lanes nobody named stay in their session but have no trend.
 - **Replays are small pictures, not video,** for the last 10 sessions. They can be switched off or deleted.
 - **The address does not change between screens,** because some iPhones ask for the camera again when it does.
@@ -49,8 +78,8 @@ Choices made while rebuilding the app, and why.
 
 ## Movement
 
-- **The athletes' colours carry over from screen to screen.** The blocks on the home screen become the labels in
-  Setup, the panels in Live and the name bars in Review, so it is always clear who is who.
+- **The athletes' colours carry over from screen to screen.** The lanes on the home screen become the labels in
+  Setup, the panels in Live and the headings in Review, so it is always clear who is who.
 - **Nothing waits for an animation.** A tap takes effect at once and can interrupt whatever is moving.
 - **In Live, only movement the graphics chip can do alone is used,** so it takes no time from measuring. A test
   checks this.

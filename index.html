@@ -22,16 +22,20 @@
        throughout: moving or hiding it would stop the frames. -->
   <section id="camera" class="camera" data-stage="setup" aria-label="Camera" hidden>
     <div class="slabs" id="slabs"></div>
-    <div class="stage" id="stage">
+    <div class="tags" id="tags"></div>
+    <div class="problem" id="problem" role="alert"></div>
+    <div class="view"><div class="stage" id="stage">
       <video id="video" playsinline muted></video>
       <canvas id="overlay"></canvas>
-    </div>
-    <div class="tags" id="tags"></div>
+    </div></div>
     <div class="camera-bar">
+      <div class="guide" id="guide" aria-hidden="true"></div>
       <p class="camera-note" id="camera-note" role="status"></p>
       <button class="icon-btn" id="camera-settings" type="button" aria-label="Settings"></button>
+      <button class="btn" id="camera-end" type="button" hidden>Finish now</button>
       <button class="btn" id="camera-go" type="button">Start</button>
     </div>
+    <p class="for-readers" id="camera-said" aria-live="polite"></p>
     <div class="camera-wait" id="camera-wait" role="status" hidden><p id="camera-wait-text"></p><i class="wait-bar"><b id="camera-wait-bar"></b></i></div>
   </section>
 

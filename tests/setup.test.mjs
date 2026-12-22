@@ -86,6 +86,16 @@ test('cameraElevation: how far above the horizon the camera looks', () => {
   near(cameraElevation(0, -76, 'user'), 14, 'front camera, on its side, leaning back');
 });
 
+test('phoneIssues: whatever is too poor says what to do about it, and which drawing shows it', () => {
+  const good = { fps: 60, elevation: 12, roll: 1, light: 120, startElevation: 12 };
+  const first = (o) => { const [i] = phoneIssues({ ...good, ...o }); return [i.level, i.fix, i.kind]; };
+  assert.deepEqual(first({ light: 5 }), ['poor', 'Add more light', 'light']);
+  assert.deepEqual(first({ elevation: 70 }), ['poor', 'Stand the phone up more', 'lean']);
+  assert.deepEqual(first({ elevation: -40 }), ['poor', 'Lean the phone back more', 'lean']);
+  assert.deepEqual(first({ roll: 30 }), ['poor', 'Level the phone', 'roll']);
+  assert.deepEqual(first({ fps: 12 }), ['poor', 'Film it and measure the video', 'fps']);
+});
+
 test('cameraRoll: 0 when the picture is level, either way round', () => {
   const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs ${b}`);
   near(cameraRoll(90, 0, 0), 0, 'portrait, level');

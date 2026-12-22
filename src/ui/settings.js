@@ -9,17 +9,17 @@ const choice = (key, options) => `<div class="seg" role="group" style="--n:${opt
 
 // onCamera: the camera or lens changed. onChange: something on the page behind needs redrawing.
 export function openSettings({ hasWide = false, onCamera, onChange } = {}) {
-  const d = sheet(`<div class="sheet">
+  const d = sheet(`<div class="sheet settings">
     <div class="sheet-head"><h2>Settings</h2><button class="icon-btn" type="button" data-close aria-label="Close">${ICONS.close}</button></div>
     <div class="setting"><p>Camera</p>${choice('facing', [['user', 'Front'], ['environment', 'Back']])}
       ${hasWide ? choice('wide', [[true, 'Wide lens'], [false, 'Standard lens']]) : ''}
-      <p class="quiet small">With the front camera the screen faces the athletes, so they see their numbers.</p></div>
+      <p class="quiet small">Front: the screen faces the athletes, so they see their numbers.</p></div>
     <div class="setting"><p>Units</p>${choice('unit', [['cm', 'Centimetres'], ['in', 'Inches']])}</div>
     <div class="setting"><p>Match a Vertec or wall test</p>
       <div class="stepper"><button class="icon-btn" type="button" data-step="-1" aria-label="Less">−</button><b></b><button class="icon-btn" type="button" data-step="1" aria-label="More">+</button></div>
-      <p class="quiet small">Reach tests also count rising onto the toes, so they read higher. Set the usual difference here and it is added to every new jump.</p></div>
+      <p class="quiet small">Reach tests read higher, as they count rising onto the toes. Set the usual difference and it is added to every new jump.</p></div>
     <div class="setting"><p>Replays</p>${choice('replays', [[true, 'Keep on this phone'], [false, 'Off']])}
-      <p class="quiet small">Pictures stay on this phone and are kept for the last 10 sessions. <button class="link" type="button" data-wipe>Delete all replays</button></p></div></div>`, { onClose: () => onChange?.() });
+      <p class="quiet small">Kept for the last 10 sessions. <button class="link" type="button" data-wipe>Delete all replays</button></p></div></div>`, { onClose: () => onChange?.() });
 
   // Shows the settings as they are now.
   const refresh = () => {

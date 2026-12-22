@@ -87,15 +87,16 @@ export const LIMITS = {
   moved: 3, // degrees the phone may shift once the session is running
 };
 
-// What is wrong with the phone's position, worst first: [{ level: 'poor' | 'fair', text }].
-// 'poor' means jumps cannot be measured properly. Unknown values are left out.
+// What is wrong with the phone's position, worst first: [{ level: 'poor' | 'fair', text, fix,
+// kind }]. 'poor' means jumps cannot be measured properly: fix says what to do about it, in a
+// few words, and kind which drawing shows it. Unknown values are left out.
 export function phoneIssues({ fps, elevation, roll, light, startElevation } = {}) {
-  const issues = [], add = (level, text) => issues.push({ level, text });
-  if (light < LIMITS.dark) add('poor', 'Too dark to measure. Add light');
-  if (elevation > LIMITS.lean.up) add('poor', 'Phone leans back too far to measure');
-  if (elevation < -LIMITS.lean.down) add('poor', 'Phone points too far down to measure');
-  if (Math.abs(roll) > LIMITS.roll) add('poor', 'Phone is crooked. Level it');
-  if (fps < LIMITS.fps.poor) add('poor', `Only ${Math.round(fps)} frames a second: too few to measure. Record a video instead`);
+  const issues = [], add = (level, text, fix, kind) => issues.push({ level, text, fix, kind });
+  if (light < LIMITS.dark) add('poor', 'Too dark to measure', 'Add more light', 'light');
+  if (elevation > LIMITS.lean.up) add('poor', 'Phone leans back too far to measure', 'Stand the phone up more', 'lean');
+  if (elevation < -LIMITS.lean.down) add('poor', 'Phone points too far down to measure', 'Lean the phone back more', 'lean');
+  if (Math.abs(roll) > LIMITS.roll) add('poor', 'Phone is crooked', 'Level the phone', 'roll');
+  if (fps < LIMITS.fps.poor) add('poor', `Only ${Math.round(fps)} frames a second: too few to measure`, 'Film it and measure the video', 'fps');
   else if (fps < LIMITS.fps.fair) add('fair', `${Math.round(fps)} frames a second: less precise`);
   if (Math.abs(elevation - startElevation) > LIMITS.moved) add('fair', 'The phone has moved. Check the picture');
   return issues.sort((a, b) => (a.level === 'poor' ? 0 : 1) - (b.level === 'poor' ? 0 : 1));

@@ -12,10 +12,12 @@ import { WINDOW, cutFromVideo } from '../replay.js';
 import { Session } from '../session.js';
 import { newSession, persist, settings, tidyClips } from '../state.js';
 
+const NOTHING_FOUND = { title: 'No jump was found in that video', text: 'Film from the front, with a moment of standing still first. Feet and hips must be in view throughout.' };
+
 const source = new VideoSource(video);
 let cancel = null;
 
-// onDone(session | null, message)
+// onDone(session | null, message): see cameraMessage
 export async function readVideo(file, { onDone }) {
   let stopped = false;
   const n = settings.athletes, release = await keepAwake();
@@ -25,6 +27,7 @@ export async function readVideo(file, { onDone }) {
   openStage('reading');
   $('#slabs').innerHTML = $('#tags').innerHTML = '';
   $('#camera-go').textContent = 'Cancel';
+  $('#guide').innerHTML = $('#guide').dataset.kind = '';
   $('#camera-note').textContent = 'Opening the video';
   wait('Opening the video');
   try {
@@ -42,13 +45,13 @@ export async function readVideo(file, { onDone }) {
           const { slots } = engine.frame({ t, poses, looks: k++ % 3 && !engine.wantsLooks ? null : looks.sample(v, poses) });
           draw(slots, null, false);
           camera.style.setProperty('--p', Math.min(1, t / (v.duration || 1)));
-          $('#camera-note').innerHTML = `Reading the video, ${Math.round((100 * t) / (v.duration || 1))}%<small>${source.fps ? `${source.fps} frames a second. Every frame is measured` : ''}</small>`;
+          $('#camera-note').innerHTML = `Reading the video, ${Math.round((100 * t) / (v.duration || 1))}%<small>${source.fps ? `${source.fps} frames a second. ` : ''}Keep this page open</small>`;
         } catch (e) { dropModel(); no(e); }
       });
     });
     if (stopped) return;
     const { rate, jumps } = engine.analyse();
-    if (!jumps.length) { end(null, 'No jump was found. Film from the front with feet and hips in view throughout, and include a moment of standing still.'); return; }
+    if (!jumps.length) { end(null, NOTHING_FOUND); return; }
     const session = newSession(n), start = Date.now();
     session.fps = source.fps * rate;
     const found = jumps.map((j) => ({ j, rec: Session.record(j, { at: start + Math.round(j.takeoffT * 1000), offsetM: settings.offset }) }));
@@ -63,11 +66,11 @@ export async function readVideo(file, { onDone }) {
       }
     }
     if (stopped) return;
-    const saved = persist(session);
-    end(session, !saved ? 'The phone is out of storage, so this session is not saved. Export it now' : rate > 1 ? `Slow motion found: the clip plays ${rate} times slower than real life` : '');
+    persist(session); // the review says so if there was no room
+    end(session, rate > 1 ? `Slow motion found: played ${rate} times slower than real life` : '');
     tidyClips();
   } catch (e) {
-    if (!stopped) end(null, e?.message || 'That video could not be read.');
+    if (!stopped) end(null, { title: 'That video could not be read', text: e?.message || 'Try another one, or record it again.' });
   }
 }
 

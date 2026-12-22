@@ -1,6 +1,7 @@
 // The camera picture and what is drawn on it.
 
 import { $ } from './dom.js';
+import { paintAthlete } from './art.js';
 import { fadeAway, leavePage, play } from './motion.js';
 import { POSE_CONNECTIONS } from '../pose.js';
 
@@ -57,13 +58,12 @@ const LEGS = POSE_CONNECTIONS.filter(([a, b]) => a >= 23 && b >= 23);
 const marks = []; // the marks on the floor glide after the feet: { x, y } per athlete
 
 // slots: Engine.slots. ready: per athlete, or null to leave out the marks on the floor.
-// spots: where to stand for athletes who are not in view yet, as fractions across.
 export function draw(slots, ready, mirrored) {
   const W = overlay.width, H = overlay.height, unit = H / 100;
   ctx.clearRect(0, 0, W, H);
   ctx.lineCap = ctx.lineJoin = 'round';
   slots.forEach((slot, i) => {
-    const P = slot.body?.raw, color = ready?.[i] ? '#0a9e50' : COLORS[i];
+    const P = slot.body?.raw, color = ready?.[i] ? '#08813f' : COLORS[i];
     if (ready) { // the mark on the floor: under the athlete's feet, or where they should stand
       let x = (i + 0.5) / slots.length, y = 0.88;
       if (mirrored) x = 1 - x;
@@ -81,6 +81,10 @@ export function draw(slots, ready, mirrored) {
       ctx.lineWidth = 1.1 * unit;
       ctx.strokeStyle = color;
       ctx.stroke();
+      if (!P) { // nobody there yet: this is where, and how large in the picture
+        ctx.fillStyle = color;
+        paintAthlete(ctx, x * W, y * H, 0.62 * Math.min(H, 0.62 * W));
+      }
     }
     if (!P) return;
     ctx.beginPath();

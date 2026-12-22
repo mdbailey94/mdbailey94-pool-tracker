@@ -1,19 +1,20 @@
-// Best and average per session over time, as inline SVG.
+// How an athlete is doing over time, as inline SVG.
 
 import { esc } from './dom.js';
 import { POP, play, tick } from './motion.js';
 import { day, height, inUnit } from '../format.js';
+import { evened } from '../trend.js';
 
-export const SERIES = { best: '#08182f', average: '#2f7fd6' };
+const MANY = 14; // sessions beyond which the line is evened out, or it would only zigzag
 
 const path = (pts) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
 
 export function sparkline(values) {
   if (values.length < 2) return '<span class="sparkline"></span>';
-  const lo = Math.min(...values), hi = Math.max(...values), span = Math.max(hi - lo, 0.03);
-  const pts = values.map((v, i) => [5 + (78 * i) / (values.length - 1), 30 - (24 * (v - lo)) / span]);
+  const lo = Math.min(...values), hi = Math.max(...values), span = Math.max(hi - lo, 0.04), mid = (hi + lo) / 2;
+  const pts = values.map((v, i) => [5 + (62 * i) / (values.length - 1), 18 - (24 * (v - mid)) / span]);
   const [x, y] = pts.at(-1);
-  return `<svg class="sparkline" viewBox="0 0 88 36" aria-hidden="true"><path d="${path(pts)}" fill="none" stroke="#7d8aa0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="4" fill="${SERIES.best}"/></svg>`;
+  return `<svg class="sparkline" viewBox="0 0 72 36" aria-hidden="true"><path d="${path(pts)}"/><circle cx="${x}" cy="${y}" r="4.5"/></svg>`;
 }
 
 // Round steps that give three to five lines.
@@ -24,31 +25,36 @@ function ticks(lo, hi) {
   return out;
 }
 
-// sessions: [{ at, best, average }], oldest first. Sessions are spaced evenly.
+const size = (el) => {
+  const W = Math.max(280, Math.min(900, el.clientWidth || 340));
+  return [W, Math.round(Math.max(170, Math.min(300, W * 0.6, window.innerHeight * 0.55)))];
+};
+const gridLines = (marks, y, x0, x1) => marks.map((v) => `<line class="grid" x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}"/><text x="${x0 - 8}" y="${y(v) + 5}" text-anchor="end">${v}</text>`).join('');
+
+// sessions: [{ at, best, average }], oldest first and two at least. Sessions are spaced evenly.
 export function trendChart(el, sessions, unit) {
-  const W = Math.max(300, Math.min(900, el.clientWidth || 340)), H = Math.round(Math.max(170, Math.min(300, W * 0.62, window.innerHeight * 0.55)));
-  const L = 34, R = 50, T = 14, B = 28;
-  const all = sessions.flatMap((s) => [inUnit(s.best, unit), inUnit(s.average, unit)]);
-  const pad = unit === 'in' ? 1 : 2, marks = ticks(Math.max(0, Math.min(...all) - pad), Math.max(...all) + pad);
-  const lo = marks[0], hi = marks.at(-1);
-  const x = (i) => (sessions.length < 2 ? (L + W - R) / 2 : L + 8 + ((W - L - R - 8) * i) / (sessions.length - 1));
-  const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
-  const line = (k) => sessions.map((s, i) => [x(i), y(inUnit(s[k], unit))]);
-  const last = sessions.length - 1, ends = ['best', 'average'].map((k) => line(k)[last][1]);
-  // The two end labels keep a line's height between them.
-  if (ends[1] - ends[0] < 17) { const mid = (ends[0] + ends[1]) / 2; ends[0] = mid - 8.5; ends[1] = mid + 8.5; }
+  const [W, H] = size(el), many = sessions.length > MANY, L = 34, R = 18, T = 26, B = 28;
+  const best = sessions.map((s) => inUnit(s.best, unit)), raw = sessions.map((s) => inUnit(s.average, unit));
+  const line = many ? evened(sessions).map((m) => inUnit(m, unit)) : raw;
+  const pad = unit === 'in' ? 0.5 : 1, marks = ticks(Math.max(0, Math.min(...raw, ...best) - pad), Math.max(...best) + pad);
+  const lo = marks[0], hi = marks.at(-1), last = sessions.length - 1, top = best.indexOf(Math.max(...best));
+  const x = (i) => L + 10 + ((W - L - R - 10) * i) / last, y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
   const short = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Best and average height per session. The table below has every value.">
-    ${marks.map((v) => `<line class="grid" x1="${L}" x2="${W - R + 8}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
-    <line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#46546a" stroke-width="1" visibility="hidden"/>
-    ${['average', 'best'].map((k) => `<path class="line" pathLength="1" d="${path(line(k))}" fill="none" stroke="${SERIES[k]}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${line(k).map(([a, b], i) => `<circle data-i="${i}" cx="${a}" cy="${b}" r="${sessions.length > 30 ? 2.5 : 4.5}" fill="${SERIES[k]}" stroke="#fff" stroke-width="2"/>`).join('')}`).join('')}
-    ${['best', 'average'].map((k, n) => `<text class="value" x="${x(last) + 10}" y="${ends[n] + 5}">${height(sessions[last][k], unit)}</text>`).join('')}
-    <text x="${L}" y="${H - 6}">${esc(short(sessions[0].at))}</text>${last ? `<text x="${x(last)}" y="${H - 6}" text-anchor="middle">${esc(short(sessions[last].at))}</text>` : ''}</svg>
-    <p class="chart-read small quiet">${last ? 'Touch the chart to read a session' : 'One session so far. The trend starts with the next one.'}</p>`;
+  const labelAt = Math.max(L + 40, Math.min(W - 44, x(top)));
+  el.innerHTML = `<p class="chart-key"><span class="line">${many ? 'Average, evened out' : 'Average'}</span><span class="dot">Best</span></p>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average and best height per session. The list below has every value.">
+    ${gridLines(marks, y, L, W - 4)}
+    <line class="cross" x1="0" x2="0" y1="${T - 6}" y2="${H - B}" visibility="hidden"/>
+    ${best.map((v, i) => `<circle class="best" data-i="${i}" cx="${x(i)}" cy="${y(v)}" r="${many ? 3 : 5}"/>`).join('')}
+    <path class="average" pathLength="1" d="${path(line.map((v, i) => [x(i), y(v)]))}"/>
+    ${many ? '' : raw.map((v, i) => `<circle class="average" data-i="${i}" cx="${x(i)}" cy="${y(v)}" r="5.5"/>`).join('')}
+    <circle class="record" cx="${x(top)}" cy="${y(best[top])}" r="${many ? 7 : 9}"/><text class="value" x="${labelAt}" y="${y(best[top]) - 14}" text-anchor="middle">Best ${height(sessions[top].best, unit)}</text>
+    <text x="${L}" y="${H - 6}">${esc(short(sessions[0].at))}</text><text x="${W - 4}" y="${H - 6}" text-anchor="end">${esc(short(sessions[last].at))}</text></svg>
+    <p class="chart-read">Touch the chart to read a session</p>`;
   const svg = el.querySelector('svg'), cross = svg.querySelector('.cross'), out = el.querySelector('.chart-read');
-  // The lines draw themselves from the first session to the last, the points as they pass.
-  svg.querySelectorAll('.line').forEach((l) => play(l, [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 700, delay: 140, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'backwards' }));
-  svg.querySelectorAll('circle').forEach((c) => play(c, { transform: ['scale(0)', 'none'] }, { duration: 380, delay: 140 + (600 * c.dataset.i) / Math.max(1, last), easing: POP, fill: 'backwards' }));
+  // The line draws itself from the first session to the last, the points as it passes.
+  play(svg.querySelector('path.average'), [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 700, delay: 140, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'backwards' });
+  svg.querySelectorAll('[data-i]').forEach((c) => play(c, { transform: ['scale(0)', 'none'] }, { duration: 380, delay: 140 + (600 * c.dataset.i) / last, easing: POP, fill: 'backwards' }));
   let shown = -1;
   const read = (ev) => {
     const box = svg.getBoundingClientRect(), px = ((ev.clientX - box.left) / box.width) * W;
@@ -58,10 +64,21 @@ export function trendChart(el, sessions, unit) {
     shown = i;
     cross.style.transform = `translateX(${x(i)}px)`;
     cross.setAttribute('visibility', 'visible');
-    svg.querySelectorAll('circle').forEach((c) => c.classList.toggle('on', Number(c.dataset.i) === i));
+    svg.querySelectorAll('[data-i]').forEach((c) => c.classList.toggle('on', Number(c.dataset.i) === i));
     tick();
-    out.textContent = `${day(s.at)}: best ${height(s.best, unit)}, average ${height(s.average, unit)} ${unit}`;
+    out.innerHTML = `<b>${esc(day(s.at))}</b> average ${height(s.average, unit)}, best ${height(s.best, unit)} ${unit}`;
   };
   svg.onpointerdown = read;
   svg.onpointermove = read;
+}
+
+// Only one session: its jumps, one after the other.
+export function sessionBars(el, heights, unit) {
+  const [W, H] = size(el), n = heights.length, B = 26, T = 28, values = heights.map((h) => inUnit(h, unit)), top = Math.max(...values, 1);
+  const step = W / Math.max(4, n), wide = Math.min(64, step - 6), x = (i) => (W - step * n) / 2 + step * (i + 0.5), y = (v) => T + (H - T - B) * (1 - Math.max(0, v) / top);
+  const first = values.indexOf(Math.max(...values));
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Every jump of the session: ${heights.map((h) => height(h, unit)).join(', ')} ${unit}">
+    ${values.map((v, i) => `<rect class="${i === first ? 'on' : ''}" x="${x(i) - wide / 2}" y="${y(v)}" width="${wide}" height="${H - B - y(v)}" rx="6"/>${n <= 10 || i === first ? `<text class="value" x="${x(i)}" y="${y(v) - 8}" text-anchor="middle">${height(heights[i], unit)}</text>` : ''}${n <= 20 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${i + 1}</text>` : ''}`).join('')}</svg>
+    <p class="chart-read">One session so far, jump by jump. The trend starts with the next one.</p>`;
+  el.querySelectorAll('rect').forEach((r, i) => play(r, { transform: ['scaleY(0)', 'none'] }, { duration: 520, delay: 80 + 40 * i, fill: 'backwards' }));
 }

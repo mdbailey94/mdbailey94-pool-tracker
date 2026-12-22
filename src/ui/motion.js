@@ -170,19 +170,20 @@ export function runTo(el, was) {
 
 // ---- sheets: rise, follow the finger, and leave the way they are thrown
 
-export function moveSheet(d, { close }) {
+// top: it comes down from the top edge, and is not pulled.
+export function moveSheet(d, { close, top = false }) {
   const scrim = document.createElement('div');
   scrim.className = 'scrim';
   document.body.append(scrim);
   play(scrim, { opacity: [0, 1] }, { duration: 260, easing: 'ease-out' });
   const low = () => box(d).bottom >= window.innerHeight - 1; // rests on the bottom edge
-  play(d, low() ? { transform: ['translateY(100%)', 'none'] } : { transform: ['translateY(36px) scale(.94)', 'none'] }, { duration: low() ? 480 : 420 });
-  if (!low()) play(d, { opacity: [0, 1] }, { duration: 110, easing: 'ease-out' });
+  play(d, top ? { transform: ['translateY(-100%)', 'none'] } : low() ? { transform: ['translateY(100%)', 'none'] } : { transform: ['translateY(36px) scale(.94)', 'none'] }, { duration: low() ? 480 : 420 });
+  if (!low() && !top) play(d, { opacity: [0, 1] }, { duration: 110, easing: 'ease-out' });
 
   let start = null, y = 0, speed = 0, last = 0;
   const place = (v) => { y = v; d.style.transform = v ? `translateY(${v}px)` : ''; scrim.style.opacity = v ? Math.max(0, 1 - v / d.offsetHeight) : ''; };
   d.addEventListener('touchstart', (ev) => {
-    if (start?.on) return; // another finger: the first still has the sheet
+    if (top || start?.on) return; // another finger: the first still has the sheet
     start = ev.touches.length === 1 && !ev.target.closest('input') && d.scrollTop <= 0 ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY } : null;
     speed = 0;
   }, { passive: true });
@@ -221,7 +222,7 @@ export function moveSheet(d, { close }) {
     retire(d);
     const down = low() || r, options = { duration: Math.max(140, 260 - 120 * Math.max(0, speed)), easing: r ? 'ease-out' : 'cubic-bezier(.4, 0, .9, .6)', fill: 'forwards' };
     after(play(scrim, { opacity: [fade, 0] }, { ...options, easing: 'ease-out' }), () => scrim.remove());
-    after(play(d, down ? { transform: [`translateY(${r}px)`, `translateY(${d.offsetHeight + 20}px)`] } : { transform: ['none', 'translateY(14px) scale(.96)'], opacity: [1, 0] }, down ? options : { duration: 130, easing: 'ease-out', fill: 'forwards' }), () => d.remove());
+    after(play(d, top ? { transform: ['none', 'translateY(-100%)'] } : down ? { transform: [`translateY(${r}px)`, `translateY(${d.offsetHeight + 20}px)`] } : { transform: ['none', 'translateY(14px) scale(.96)'], opacity: [1, 0] }, down || top ? options : { duration: 130, easing: 'ease-out', fill: 'forwards' }), () => d.remove());
   };
 }
 

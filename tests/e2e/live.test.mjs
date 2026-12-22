@@ -13,6 +13,14 @@ after(async () => { await browser.close(); site.close(); });
 const stage = (page, name, timeout = 15000) => page.waitForFunction((n) => document.querySelector('#camera').dataset.stage === n, name, { timeout });
 const live = (page) => page.evaluate(async () => (await import('./src/ui/camera.js')).inspect());
 const counted = (page, n, timeout) => page.waitForFunction((want) => [...document.querySelectorAll('.slab-count')].reduce((s, e) => s + (parseInt(e.textContent, 10) || 0), 0) >= want, n, { timeout });
+// Finish asks first, and does not take the second half of a double tap for an answer.
+async function finish(page) {
+  await page.click('#camera-go');
+  assert.equal(await page.textContent('#camera-go'), 'Keep going');
+  await page.waitForTimeout(350);
+  await page.click('#camera-end');
+  await page.waitForSelector('.lanes');
+}
 // The front camera shows a mirror image, so the simulator's athletes come out right to left.
 const seenBy = (truth, n = 3) => truth.map((j) => ({ ...j, athlete: n - 1 - j.athlete }));
 
@@ -46,15 +54,17 @@ test('setup turns green, starts by itself, and every jump is counted, timed and 
   assert.ok(waits.at(-1) < 1, `a result took ${waits.at(-1).toFixed(2)} s`);
 
   // ---- Finish: straight to the review, already saved, with a picture for every jump
-  await page.click('#camera-go');
-  await page.waitForSelector('.lanes');
+  await finish(page);
   assert.match(await page.evaluate(() => history.state.at), /^#\/review\//);
   await page.waitForFunction((n) => document.querySelectorAll('.tile.pictured').length === n, sim.truth.length);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage['jump-height-sessions'])[0].jumps.length), sim.truth.length);
 
   // ---- rename, move, delete, undo
+  const name = () => page.textContent('.lane:nth-child(1) .lane-name');
+  await page.click('[data-lane="0"]');
   await page.fill('[data-name="0"]', 'Test A');
-  await page.press('[data-name="0"]', 'Enter');
+  await page.click('dialog [data-close]');
+  assert.equal((await name()).trim(), 'Test A');
   const lanes = () => page.$$eval('.lane', (els) => els.map((l) => l.querySelectorAll('.tile').length));
   const start = await lanes();
   await page.click('.lane:nth-child(1) .tile');
@@ -71,7 +81,7 @@ test('setup turns green, starts by itself, and every jump is counted, timed and 
 
   // ---- it is all still there after closing the app
   await page.reload();
-  assert.equal(await page.inputValue('[data-name="0"]'), 'Test A');
+  assert.equal((await name()).trim(), 'Test A');
   assert.deepEqual(await lanes(), start);
   const [file] = await Promise.all([page.waitForEvent('download').catch(() => null), page.evaluate(() => { navigator.canShare = undefined; document.querySelector('#csv').click(); })]);
   const csv = readFileSync(await file.path(), 'utf8').trim().split('\n');
@@ -80,6 +90,7 @@ test('setup turns green, starts by itself, and every jump is counted, timed and 
 
   // ---- history knows the athlete who was named
   await page.click('.top a');
+  await page.waitForSelector('#start'); // reopened on the review: there is nothing behind it but home
   await page.click('a[href="#/history"]');
   assert.equal(await page.textContent('.people b'), 'Test A');
   await page.click('.people a');
@@ -101,7 +112,7 @@ test('everyone at once: three numbers, none held up; back ends the session on it
   await page.evaluate(() => { window.__scene.k = 0; window.__scene.t0 = window.__scene.now = undefined; });
   await page.click('#more');
   await counted(page, 6, 20000);
-  await page.click('#camera-go');
+  await finish(page);
   await page.waitForFunction(() => document.querySelectorAll('.tile').length === 6);
   assert.deepEqual(problems, []);
 });
@@ -113,7 +124,7 @@ test('athletes dressed alike swap places: the jump is marked to be checked, and 
   await page.click('#start');
   await page.waitForSelector('.slab-check', { timeout: 30000 });
   await counted(page, sim.truth.length, 20000);
-  await page.click('#camera-go');
+  await finish(page);
   const marks = () => page.$$eval('.tile .mark', (e) => e.length), first = await marks();
   assert.ok(first >= 2, `${first} marked`);
   await page.click('.tile:has(.mark)');
@@ -129,10 +140,13 @@ test('says when the setup is too poor to measure, and never turns green then', a
   const { page } = await openApp(browser, site.url, { sim, tilt: 60 });
   await page.click('#start');
   await page.waitForFunction(() => document.querySelector('#camera').dataset.state === 'poor');
-  assert.match(await page.textContent('#camera-note'), /leans back too far to measure/);
+  assert.match(await page.textContent('#problem'), /Stand the phone up more.*leans back too far to measure/);
+  await page.waitForFunction(() => { const e = document.querySelector('#problem'), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) && r.width === innerWidth && r.top === 0; }, null, { timeout: 3000 }); // over everything, all the way across
+  assert.equal(await page.textContent('#camera-go'), 'Start anyway');
   await page.waitForTimeout(2000);
   assert.equal(await page.$eval('#camera', (e) => e.dataset.stage), 'setup');
   await setTilt(page, 14); // put right
+  await page.waitForFunction(() => !document.querySelector('#problem').textContent);
   await stage(page, 'live');
 });
 
@@ -150,8 +164,7 @@ test('settings changed while the camera is starting take effect; replays off kee
   await page.click('[data-close]');
   await counted(page, 3, 20000);
   assert.deepEqual(await page.evaluate(() => window.__asked), ['user', 'environment']);
-  await page.click('#camera-go');
-  await page.waitForSelector('.lanes');
+  await finish(page);
   await page.waitForTimeout(500);
   assert.equal(await page.$$eval('.tile.pictured', (e) => e.length), 0);
   assert.deepEqual(problems, []);
@@ -173,9 +186,47 @@ test('an empty room says where to put the phone; a blocked camera says what to d
   await page.click('#start');
   await page.waitForFunction(() => /Prop the phone low/.test(document.querySelector('#camera-note').textContent));
   assert.deepEqual(await page.$$eval('.tag span', (els) => els.map((e) => e.textContent)), ['Step in', 'Step in', 'Step in']);
+  assert.ok(await page.$('#guide svg')); // and shows it
   await page.evaluate(() => history.back());
   await page.waitForSelector('#start');
   await page.evaluate(() => { window.__noCamera = 'NotAllowedError'; });
   await page.click('#start');
   assert.match(await page.textContent('.error'), /camera is blocked/);
+  assert.equal(await page.$$eval('.error li', (e) => e.length), 3); // step by step
+});
+
+test('Live says which number is the newest and what came before it; Finish is hard to do by accident', async () => {
+  const sim = simulate('front, one after another', { seed: 4 });
+  const { page, problems } = await openApp(browser, site.url, { sim });
+  await page.evaluate(() => { // what is on the slabs whenever a number has been put up, and whether the curtain went up before it
+    window.__seen = [];
+    let air = 0;
+    new MutationObserver((ms) => {
+      if (ms.some((m) => m.attributeName === 'class' && m.target.classList.contains('air'))) air++;
+      if (!ms.some((m) => m.target.classList?.contains('slab-num') && m.addedNodes.length) || !document.querySelector('.slab-num:not(.none)')) return;
+      const all = [...document.querySelectorAll('.slab')], text = (s, q) => s.querySelector(q).textContent;
+      window.__seen.push({ air, latest: all.map((s) => s.classList.contains('latest')), rows: all.map((s) => ({ num: text(s, '.slab-num'), before: text(s, '.slab-before'), count: text(s, '.slab-count') })) });
+    }).observe(document.querySelector('#slabs'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  });
+  await page.click('#start');
+  await counted(page, 2, 40000);
+
+  // One tap, or two in the same place, ends nothing, and jumps go on being counted.
+  await page.evaluate(() => { document.querySelector('#camera-go').click(); document.querySelector('#camera-end').click(); }); // the second too soon to be meant
+  assert.deepEqual(await page.$eval('#camera', (e) => [e.dataset.stage, e.hidden]), ['live', false]);
+  await counted(page, 3, 20000);
+  await page.click('#camera-go'); // Keep going
+  assert.deepEqual([await page.textContent('#camera-go'), await page.$eval('#camera-end', (e) => e.hidden)], ['Finish', true]);
+  await counted(page, sim.truth.length, 60000);
+
+  const seen = await page.evaluate(() => window.__seen), last = seen.at(-1), { jumps } = await live(page);
+  assert.ok(last.air >= sim.truth.length, `the curtain went up ${last.air} times`);
+  seen.forEach((s) => assert.equal(s.latest.filter(Boolean).length, 1));
+  assert.equal(last.latest.indexOf(true), jumps.at(-1).athlete);
+  const again = [0, 1, 2].filter((a) => jumps.filter((j) => j.athlete === a).length > 1);
+  assert.ok(again.length > 0);
+  again.forEach((a) => assert.equal(last.rows[a].before, (100 * jumps.filter((j) => j.athlete === a).at(-2).heightM).toFixed(1)));
+  await finish(page);
+  assert.equal(await page.$$eval('.tile', (e) => e.length), jumps.length);
+  assert.deepEqual(problems, []);
 });

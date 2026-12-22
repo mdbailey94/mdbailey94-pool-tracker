@@ -18,6 +18,7 @@ const leftovers = (page) => page.$$eval(LEFT, (els) => els.map((e) => e.classNam
 
 async function toReview(page) {
   await page.click('a[href="#/history"]');
+  await page.click('[data-list="sessions"]');
   await page.click('a[href="#/review/s0"]');
   await page.click('.tile');
   await page.waitForFunction(() => document.querySelector('dialog').getAnimations().length === 0);
@@ -81,18 +82,20 @@ test('back returns to where the list was', async () => {
   const size = await page.evaluate(() => [innerWidth, innerHeight]), same = async () => assert.deepEqual(await page.evaluate(() => [innerWidth, innerHeight]), size, 'the phone zoomed out');
   await page.click('a[href="#/history"]');
   await same(); // while the page is still sliding in
-  await page.evaluate(() => window.scrollTo(0, 500));
+  await page.evaluate(() => document.querySelector('[data-list="sessions"]').click());
+  await page.evaluate(() => window.scrollTo(0, 400));
   await page.evaluate(() => document.querySelector('a[href="#/review/s9"]').click());
   assert.equal(await page.evaluate(() => window.scrollY), 0);
   await page.waitForTimeout(100);
   await same();
   await page.goBack();
   await same();
-  assert.equal(await page.evaluate(() => window.scrollY), 500);
+  assert.equal(await page.evaluate(() => window.scrollY), 400);
 });
 
 test('the page fades out from where it was scrolled to when the camera opens', async () => {
-  const { page } = await open();
+  const long = { ...SESSIONS[0], jumps: Array.from({ length: 20 }, (_, i) => jump(0, 0.3 + i / 100)) }; // longer than the screen
+  const { page } = await open({ storage: { 'jump-height-sessions': [long] } });
   await toReview(page);
   await page.click('[data-close]');
   const top = await page.evaluate(() => {
@@ -109,6 +112,7 @@ test('a phone set to less motion gets none', async () => {
   const { page, problems } = await open({ context: { reducedMotion: 'reduce' } });
   await page.click('a[href="#/history"]');
   assert.deepEqual(await leftovers(page), []);
+  await page.click('[data-list="sessions"]');
   await page.click('a[href="#/review/s0"]');
   await page.click('.tile');
   await page.click('[data-move="1"]');

@@ -10,16 +10,17 @@ installs to the home screen and works offline. There are no accounts, and no vid
    Athletes stand side by side, facing it. The front camera is used, so they can see their own numbers;
    Settings has the back camera and, where the phone has one, the wide lens.
 2. **Setup.** Each athlete has a coloured spot, and a label that says what to fix: *Step back*, *Come closer*,
-   *Spread out*. It turns green when they are placed well and still. The bar at the bottom turns red when the
-   phone's position, the light or the frame rate is too poor to measure. Once everyone is green the session
-   starts by itself. **Start** begins it sooner.
+   *Spread out*. It turns green when they are placed well and still. The top of the screen turns red and says
+   what to do when the phone's position, the light or the frame rate is too poor to measure. Once everyone is
+   green the session starts by itself. **Start** begins it sooner.
 3. **Live.** Athletes jump whenever they like, one after another or together. Every counted jump makes a
-   sound, and shows its height a quarter of a second or so after landing. Nobody has to wait for anybody else.
-4. **Finish** opens the review. Each jump has a short replay. Tap a name to change it, or a jump to replay it,
-   move it to another athlete, or delete it. Everything can be undone. Jumps marked **Check** are doubtful:
-   open them to see why.
-5. **History** lists every session, and for each named athlete the best, the average and the trend. **Export**
-   saves a CSV.
+   sound, and shows its height a quarter of a second or so after landing. The newest number has a frame around
+   it, with the athlete's jump before and best beside it. Nobody has to wait for anybody else.
+4. **Finish**, then **Finish now**, opens the review: every number on one sheet. Tap an athlete's heading to name
+   them; names used before are one tap each. Tap a jump to replay it, move it to another athlete, or delete it.
+   Everything can be undone. Jumps marked **?** are doubtful: **Check** goes through them one after another.
+5. **History** lists the athletes who have been named, and every session, and can be searched by name or date.
+   An athlete's page says whether they are going up or down. **Export** saves a CSV.
 
 For the most reliable numbers: good light, a plain background, feet and head room in the picture, and landing
 on the same spot with legs as straight as at takeoff.
@@ -42,10 +43,10 @@ between the feet leaving and touching the floor gives the height:
   measured, the height is adjusted down, and the jump is flagged.
 - **Between frames:** takeoff and landing are placed more finely than one frame by fitting the path of the feet.
 - **Who is who** is kept by position, size and clothing colours. When two athletes cross and cannot be told
-  apart again, their next jumps are marked Check instead of being guessed.
+  apart again, their next jumps are marked to be checked instead of being guessed.
 - **Not counted:** walking, squats, calf raises, stepping in and out, and hops under 10 cm.
 
-Every jump has a likely range and a confidence of high, medium or low. A jump marked Check only counts towards
+Every jump has a likely range and a confidence of high, medium or low. A jump to be checked only counts towards
 a best or average once you have settled it, unless there is nothing better.
 
 | Frames a second | Expected error, 40 cm jump |
@@ -84,7 +85,7 @@ There is nothing to build and there are no dependencies. The camera needs HTTPS 
 
 | Files | What they do |
 |---|---|
-| `src/app.js`, `src/ui/` | The screens; `motion.js` has everything that moves |
+| `src/app.js`, `src/ui/` | The screens; `motion.js` has everything that moves, `art.js` the drawings |
 | `src/engine.js` | One frame of bodies in, jumps per athlete out |
 | `src/jump.js` | Finds jumps and works out height and range |
 | `src/identity.js`, `src/looks.js` | Who is who |
@@ -93,6 +94,7 @@ There is nothing to build and there are no dependencies. The camera needs HTTPS 
 | `src/model.js`, `src/pose.js` | The pose model |
 | `src/replay.js`, `src/clips.js` | Replays, kept on the phone |
 | `src/session.js`, `src/store.js` | Sessions, undo, history, CSV |
+| `src/trend.js` | Whether an athlete is improving |
 | `sw.js` | Offline copy and updates |
 | `tools/` | The test bench |
 | `vendor/` | The pose model, its runtime and the fonts |
