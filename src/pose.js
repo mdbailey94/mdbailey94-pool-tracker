@@ -47,7 +47,10 @@ export function legSample(P, aspect = 1, raw = P) {
     return {
       vis: Math.min(ankle.visibility, heel.visibility, toe.visibility),
       inFrame: [LEGS[side][3], LEGS[side][4]].every((i) => raw[i].x >= 0 && raw[i].x <= 1 && raw[i].y >= 0 && raw[i].y <= 1),
-      foot: Math.max(heel.y, toe.y), // lowest point of the foot
+      // The toes leave the floor last and touch it first. The heel lifts sooner, and seen from
+      // behind it is the lowest point of the foot in the picture: timing by whichever is lower
+      // read jumps filmed from behind 5 to 10 cm too high.
+      foot: toe.y,
       len: dist(hip, knee) + dist(knee, ankle), // unchanged by bending the knee
       reach: dist(hip, ankle), // shorter than len when the knee is bent
     };

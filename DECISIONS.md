@@ -15,6 +15,8 @@ Choices made while rebuilding the app, and why.
   on an older phone, and frame rate matters more to flight time than precise joints.
 - **The model runs on the page's main thread.** A background worker might be smoother, but it could not be tried
   on an iPhone here, and a fault there would break everything. The app's own work is about 1 ms a frame.
+- **Feet are timed by the toes, not by the lower of heel and toe.** Seen from behind the heel is lower in the picture,
+  and it lifts early. See [docs/GAUNTLET.md](docs/GAUNTLET.md).
 - **The phone's lean is undone** with the motion sensor and body proportions. Without it, a phone leaning back
   makes athletes read differently depending on where they stand.
 - **Two detectors run per athlete:** a strict one, and a looser one for athletes who never stand quite still.

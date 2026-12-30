@@ -17,13 +17,21 @@ const LEFT = [4, 6, 8], RIGHT = [5, 7, 9]; // ankle, heel, toe of each leg
 test('legSample needs only the legs', () => {
   const s = legSample(pose(STANDING), 1);
   assert.equal(s.visible, true);
-  assert.equal(s.footL, 0.95); // lowest of heel and toe
+  assert.equal(s.footL, 0.95); // the toes
   assert.equal(s.footR, 0.94);
   assert.equal(s.hipY, 0.5);
   assert.ok(Math.abs(s.bodyLen - 1.6 * 0.4) < 1e-9, `bodyLen ${s.bodyLen}`); // 1.6 × (thigh + shank)
   assert.equal(s.stretch, 1); // legs straight
   assert.ok(Number.isNaN(s.headY)); // no head in the picture: it is optional
   assert.deepEqual(legSample(null), { footL: NaN, footR: NaN, hipY: NaN, bodyLen: NaN, headY: NaN, stretch: NaN, visible: false });
+});
+
+test('legSample goes by the toes: a heel that lifts early is not a takeoff', () => {
+  // From behind the heels are nearer the camera, so they are lower in the picture.
+  const behind = STANDING.map((q, i) => (i === 6 || i === 7 ? [q[0], 0.97, q[2]] : q));
+  const onToes = behind.map((q, i) => (i === 6 || i === 7 ? [q[0], 0.91, q[2]] : q));
+  assert.equal(legSample(pose(behind), 1).footL, 0.95);
+  assert.equal(legSample(pose(onToes), 1).footL, 0.95);
 });
 
 test('legSample: head height from the ears, and how straight the leg is', () => {
