@@ -51,9 +51,9 @@ a best or average once you have settled it, unless there is nothing better.
 
 | Frames a second | Expected error, 40 cm jump |
 |---|---|
-| 30 | ±3.4 cm |
-| 60 | ±2.4 cm |
-| 120 | ±2.0 cm |
+| 30 | ±4.0 cm |
+| 60 | ±3.7 cm |
+| 120 | ±3.5 cm |
 
 That is the error 95 jumps in 100 should stay within. The app measures the phone's real frame rate and shows
 the figure for it.
@@ -63,18 +63,21 @@ usually 5 to 12 cm. Settings has an adjustment to match one.
 
 ## How accurate it is
 
-**No phone video of real athletes has been checked against a Vertec, jump mat or force plate yet. It may
-read about 3 cm low.** What has been checked is below. [docs/TESTING.md](docs/TESTING.md) explains how to test it with real clips.
+**No phone video of real athletes has been checked against a Vertec, jump mat or force plate yet.** What has been checked is below. [docs/TESTING.md](docs/TESTING.md) explains how to test it with real clips.
 
 - **Simulated athletes:** three at a time, 30, 60 and 120 frames a second, front, diagonal and side-on, with
   overlapping jumps, crossings and fakes. All of 1656 jumps were found, with no false jumps. In the recommended
-  setup 99.6% were within 3 cm, and the average error was 0.8 cm. A second set, never used while building the
+  setup 99.4% were within 3 cm, and the average error was 0.8 cm. A second set, never used while building the
   app, gave the same.
 - **The real pose model** on clips made from photos of people moved along a known jump: 25 of 25 jumps found,
-  none false, worst error 1.9 cm. This tests the model and the timing, not how real bodies move.
-- **Real jumps on force plates,** recorded in 3D and filmed by simulated cameras from all round: 134 jumps by children
-  and adolescents. Jumping one at a time, 97% were found, none false, and heights read 3 cm low on average, about
-  the same from every angle. [docs/GAUNTLET.md](docs/GAUNTLET.md) has the details and compares other methods.
+  none false, worst error 2.0 cm. This tests the model and the timing, not how real bodies move.
+- **Real jumps on force plates,** recorded in 3D and filmed by simulated cameras from all round. On 66 jumps by children
+  and adolescents never used for tuning, made one at a time, 99% were found, none false, and the average error was
+  1.3 cm. At 15 frames a second it was the same, and at 10 it still found 95%. [docs/GAUNTLET.md](docs/GAUNTLET.md)
+  has the details and compares other methods.
+
+**Heights read about 2 to 3 cm higher than in versions before this timing.** Saved results keep their old numbers, so a
+trend that spans the change shows a step that is not the athlete's.
 
 ## Developing
 

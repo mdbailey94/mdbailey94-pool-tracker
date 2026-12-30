@@ -17,13 +17,16 @@ Choices made while rebuilding the app, and why.
   on an iPhone here, and a fault there would break everything. The app's own work is about 1 ms a frame.
 - **Feet are timed by the toes, not by the lower of heel and toe.** Seen from behind the heel is lower in the picture,
   and it lifts early. See [docs/GAUNTLET.md](docs/GAUNTLET.md).
+- **Takeoff and landing come from one curve through every frame,** with gravity and body size filling in for missing
+  frames, and an allowance for how real toes leave the floor, measured on force plates. The older estimates are averaged
+  in when frames are plentiful, and take over when the curve cannot be fitted. See `src/contact.js`.
 - **The phone's lean is undone** with the motion sensor and body proportions. Without it, a phone leaning back
   makes athletes read differently depending on where they stand.
 - **Two detectors run per athlete:** a strict one, and a looser one for athletes who never stand quite still.
   The strict one wins when both see the jump.
 - **Hops under 10 cm are not counted.** They are nearly always people settling their feet.
 - **An athlete can jump again straight away.** Results used to block for 2 seconds; now nothing does.
-- **The range shown is a 95% range,** set on simulated jumps. It widens with lower frame rate, bent landings,
+- **The range shown is a 95% range,** set on real jumps from force plates. It widens with lower frame rate, bent landings,
   moving, and any moment of lost tracking at takeoff or landing.
 - **A bent landing is adjusted and flagged,** not rejected: the number is still useful.
 - **Vertec allowance: 8 cm** in the test bench. An assumption, to be replaced by the gap found with real clips.

@@ -51,6 +51,7 @@ export function legSample(P, aspect = 1, raw = P) {
       // behind it is the lowest point of the foot in the picture: timing by whichever is lower
       // read jumps filmed from behind 5 to 10 cm too high.
       foot: toe.y,
+      point: toe.y - heel.y, // how far the heel is above the toes: more when the foot points down
       len: dist(hip, knee) + dist(knee, ankle), // unchanged by bending the knee
       reach: dist(hip, ankle), // shorter than len when the knee is bent
     };
@@ -61,6 +62,8 @@ export function legSample(P, aspect = 1, raw = P) {
   return {
     footL: l === best || otherOk ? l.foot : best.foot,
     footR: r === best || otherOk ? r.foot : best.foot,
+    pointL: l === best || otherOk ? l.point : best.point,
+    pointR: r === best || otherOk ? r.point : best.point,
     hipY: (P[23].y + P[24].y) / 2,
     headY: headHeight(P, raw),
     stretch: best.len > 0 ? best.reach / best.len : NaN, // 1 = leg straight; lower = knee bent

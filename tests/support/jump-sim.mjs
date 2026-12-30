@@ -51,12 +51,20 @@ function stand(cfg, ctx) {
   return { dur: cfg.dur ?? 1, end: ctx, at: (s) => ({ distance, hip: floor + HIP + 0.004 * Math.sin(2.1 * s), feet: flatFeet(floor) }) };
 }
 
-// Countermovement jump. True takeoff = last toe leaving the ground; true landing = first toe touching.
+// How far real toes run below free flight, in metres every 20 ms from the moment of takeoff
+// (LEAVE) and back from the moment of landing (TOUCH), and how far they are pressed below their
+// standing level before and after. Medians over 68 jumps on force plates (docs/GAUNTLET.md).
+const LEAVE = [0.010, 0.019, 0.020, 0.026, 0.030, 0.033, 0.032, 0.030, 0.029, 0.024, 0.024], PRESS_OFF = [0.010, 0.009, 0.006, 0.006, 0.003, 0];
+const TOUCH = [0.009, 0.014, 0.012, 0.011, 0.012, 0.013, 0.015, 0.017, 0.018, 0.019, 0.020], PRESS_ON = [0.009, 0.007, 0.001, 0];
+const along = (table, tau) => { const k = Math.min(table.length - 1, tau / 0.02), i = Math.floor(k); return table[i] + (k - i) * ((table[i + 1] ?? table[i]) - table[i]); };
+
+// Countermovement jump. realFeet: the toes leave and land as real ones do, not straight into
+// free flight. True takeoff = last toe leaving the ground; true landing = first toe touching.
 function jump(cfg, ctx) {
   const c = {
     height: 0.4, cmDepth: 0.25, cmDur: 0.45, pushDur: 0.28, heelRise: 0.07, heelLead: 0.15,
     tuck: 0, landBend: 0, footDelay: 0.012, landDelay: 0.01, swap: false, absorb: 0.15, recover: 0.8,
-    landFloor: ctx.floor, forward: 0, vanishAfter: Infinity, ...cfg,
+    realFeet: false, landFloor: ctx.floor, forward: 0, vanishAfter: Infinity, ...cfg,
   };
   const f0 = ctx.floor, f1 = c.landFloor, d0 = ctx.distance, d1 = d0 - c.forward;
   const v0 = Math.sqrt(2 * G * c.height);
@@ -73,7 +81,14 @@ function jump(cfg, ctx) {
   const TL = (lo + hi) / 2;
   const vL = v0 - G * TL;
   const hipLand = hipTO + disp(TL);
-  const toe = (tau) => (tau <= 0 ? f0 : tau >= TL ? f1 : toeFlight(tau));
+  const crisp = (tau) => (tau <= 0 ? f0 : tau >= TL ? f1 : toeFlight(tau));
+  const below = (tau) => {
+    if (tau <= 0) return along(PRESS_OFF, -tau);
+    if (tau >= TL) return along(PRESS_ON, tau - TL);
+    const w = smooth(tau / TL);
+    return along(LEAVE, tau) * (1 - w) + along(TOUCH, TL - tau) * w;
+  };
+  const toe = (tau) => crisp(tau) - (c.realFeet ? below(tau) : 0);
   // The other foot leaves `footDelay` earlier and lands `landDelay` later.
   const toe2 = (tau) => {
     const w = smooth(tau / TL);
