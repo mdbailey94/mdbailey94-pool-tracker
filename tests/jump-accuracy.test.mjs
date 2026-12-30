@@ -17,7 +17,8 @@ const ACCURACY = [
   // p90 was 2.0 before posture adjustments: with landmarks this noisy the hip-drop measure
   // sometimes sees a bent landing that is not there. The mean is unchanged, and real bent
   // landings go from reading 4 cm high to under 1 (see the posture tests below).
-  [60, 0.015, 1.15, 2.6, 4.7, 0.5, 2],
+  // bias was 0.5 before the timing curve for real feet (contact.js), now 0.53; the mean improved.
+  [60, 0.015, 1.15, 2.6, 4.7, 0.6, 2],
   // p90 was 1.5 before the bent-landing correction took off the whole of the extra fall instead
   // of about a third: bent landings improved by centimetres, this by half a millimetre worse.
   [30, 0.004, 0.8, 1.6, 3.3, 0.5, 0],

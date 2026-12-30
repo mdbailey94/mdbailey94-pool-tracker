@@ -69,7 +69,8 @@ test('phoneIssues: names what makes a setup too poor to measure, worst first', (
 test('errorAt: more frames, smaller expected error', () => {
   const e = [24, 30, 60, 120, 240].map(errorAt);
   e.slice(1).forEach((v, i) => assert.ok(v < e[i]));
-  assert.ok(errorAt(60) < 0.03 && errorAt(60) > 0.01, `60 fps: ${errorAt(60)}`);
+  // 3 cm was the limit when the range came from simulated athletes. Real ones differ more.
+  assert.ok(errorAt(60) < 0.04 && errorAt(60) > 0.01, `60 fps: ${errorAt(60)}`);
 });
 
 test('cameraElevation: how far above the horizon the camera looks', () => {

@@ -3,7 +3,9 @@
 // cameras from all round and measured by every method. The movement and the time in the air are
 // real; the picture and the pose model's noise are simulated, as in the main sweep.
 //
-//   node tools/gauntlet/mocap.mjs susu.json.gz [--fps 30]
+//   node tools/gauntlet/mocap.mjs susu.json.gz [--fps 30] [--half odd]
+//
+// The app's foot curve was tuned on people with even numbers, so --half odd is the fair test.
 
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -65,8 +67,9 @@ if (!isMainThread && workerData?.file) {
   const trials = load(workerData.file);
   parentPort.on('message', (job) => parentPort.postMessage({ job, scores: Object.fromEntries(Object.entries(runAll(film(trials[job.n], { ...job, seed: job.n + 1 }))).map(([m, js]) => [m, tally(js, trials[job.n].jumps)])) }));
 } else if (isMainThread && process.argv[1]?.endsWith('mocap.mjs')) {
-  const file = process.argv[2], i = process.argv.indexOf('--fps'), rates = i < 0 ? [30, 90] : [Number(process.argv[i + 1])], trials = load(file), done = [];
-  const queue = trials.flatMap((_, n) => rates.flatMap((fps) => Object.keys(CAMERAS).flatMap((camera) => YAWS.map((yaw) => ({ n, fps, camera, yaw, kind: /single/i.test(trials[n].name) ? 'one at a time' : 'one after another' })))));
+  const file = process.argv[2], i = process.argv.indexOf('--fps'), rates = i < 0 ? [30, 90] : [Number(process.argv[i + 1])], half = process.argv.includes('--half'), all = load(file), done = [];
+  const trials = all.filter((t) => !half || Number(t.name.match(/\d+/)[0]) % 2);
+  const queue = all.flatMap((t, n) => (!trials.includes(t) ? [] : rates.flatMap((fps) => Object.keys(CAMERAS).flatMap((camera) => YAWS.map((yaw) => ({ n, fps, camera, yaw, kind: /single/i.test(t.name) ? 'one at a time' : 'one after another' }))))));
   console.log(`${trials.length} trials, ${trials.reduce((s, t) => s + t.jumps.filter((j) => j.heightM >= FLOOR).length, 0)} jumps of 13 cm or more, each filmed ${queue.length / trials.length} ways`);
   await Promise.all(Array.from({ length: cpus().length }, () => new Promise((ok, no) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { file } }), next = () => { const j = queue.shift(); if (j) w.postMessage(j); else w.terminate().then(ok); };

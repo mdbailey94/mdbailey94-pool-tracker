@@ -54,7 +54,8 @@ function athleteMotion(a) {
   let ctx = { floor: 0, distance: a.z }, t = a.delay ?? 0, x = a.x, yaw = a.yaw ?? 0;
   const segs = [], truth = [];
   const add = (cfg) => {
-    const seg = (EXTRA[cfg.type] || SEGMENTS[cfg.type])(cfg, ctx);
+    // Feet as measured on real jumpers: a high heel at takeoff, and toes that leave slowly.
+    const seg = (EXTRA[cfg.type] || SEGMENTS[cfg.type])(cfg.type === 'jump' ? { realFeet: true, heelRise: 0.12, ...cfg } : cfg, ctx);
     const x1 = cfg.toX ?? x + (cfg.drift ?? 0);
     segs.push({ start: t, x0: x, x1, yaw: cfg.yaw ?? yaw, arms: cfg.type === 'jump' ? (cfg.arms ?? 'swing') : 'down', ...seg });
     if (seg.truth) truth.push({ takeoffT: t + seg.truth.localTakeoff, landingT: t + seg.truth.localTakeoff + seg.truth.flightTime, heightM: seg.truth.heightM, bent: (cfg.landBend ?? 0) > 0.06, cfg });

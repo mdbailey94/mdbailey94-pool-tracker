@@ -33,8 +33,8 @@ function byLowest(s, P) {
   return { ...s, footL: (l.seen >= 0.15 ? l : best).y, footR: (r.seen >= 0.15 ? r : best).y };
 }
 
-function liveJumps(samples) {
-  const w = new JumpWatcher(), out = samples.map((s) => w.push(s).jump);
+function liveJumps(samples, options) {
+  const w = new JumpWatcher(options), out = samples.map((s) => w.push(s).jump);
   return [...out, w.flush()].filter(Boolean);
 }
 
@@ -49,7 +49,9 @@ export function runAll(trace, { sensor = true } = {}) {
   // As the app did it before: timed by the heel or the toes, whichever is lower in the picture.
   const lowest = lanes.map((l, i) => l.map((s, k) => (s.visible ? byLowest(s, levelled(engine.slots[i].rec[k].raw)) : s)));
   const give = (byLane) => byLane.flatMap((js, athlete) => js.map((j) => ({ ...j, athlete, flags: j.flags || [] }))).filter((j) => j.heightM >= 0.1);
-  out['app, live, heel or toe'] = give(lowest.map(liveJumps));
+  // And timed by the toes, before it knew how real feet leave the floor (src/contact.js).
+  out['app, live, no foot curve'] = give(lanes.map((l) => liveJumps(l, { curve: false })));
+  out['app, live, heel or toe'] = give(lowest.map((l) => liveJumps(l, { curve: false })));
   out['whole curve, heel or toe'] = give(lowest.map(METHODS['whole curve']));
   for (const [name, f] of Object.entries(METHODS)) out[name] = lanes.flatMap((l, athlete) => f(l).map((j) => ({ ...j, athlete, flags: [] }))).filter((j) => j.heightM >= 0.1);
   return out;

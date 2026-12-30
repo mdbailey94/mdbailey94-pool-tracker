@@ -17,64 +17,63 @@ Five body angles (front, 45°, side, 135°, from behind) at four camera heights 
 
 | Method | Found | False | Mean error | Within 3 cm |
 |---|---|---|---|---|
-| **App, timed by the toes (now)** | 100% | 0 | **0.9 cm** | **98.7%** |
-| Whole curve, by the toes | 98.7% | 0 | 0.9 cm | 98.0% |
-| App, timed by heel or toe (before) | 100% | 0 | 3.3 cm | 74.3% |
-| Feet above a line | 99.0% | 13 | 4.9 cm | 37.4% |
-| Hip rise, scaled by body size | 99.7% | 2 | 6.3 cm | 17.1% |
-| Bend of the hips' arc, scaled by gravity | 99.3% | 0 | 6.5 cm | 32.7% |
+| **App, live, now** | 100.0% | 0 | 1.0 cm | 98.7% |
+| App, live, without the foot curve | 100.0% | 0 | 2.1 cm | 79.5% |
+| Whole curve, no allowance for feet | 98.7% | 0 | 1.5 cm | 92.9% |
+| App, live, by heel or toe | 99.8% | 0 | 3.1 cm | 72.1% |
+| Feet above a line | 99.3% | 13 | 5.4 cm | 6.7% |
+| Hip rise, scaled by body size | 99.3% | 2 | 6.3 cm | 16.4% |
+| Bend of the hips' arc, scaled by gravity | 98.7% | 0 | 6.5 cm | 10.9% |
 
-Mean error of the live app in cm, by body angle:
+**Timed by the toes, not the heel.** The app used to take the lower of heel and toe as the foot. From behind, with
+the camera above the floor, that is the heel, which lifts before the toes leave the ground: jumps read 5 to 8 cm high.
 
-| | Front | 45° | Side | 135° | Behind |
-|---|---|---|---|---|---|
-| Before | 0.8 | 0.9 | 1.0 | 5.8 | 8.0 |
-| Now | 0.8 | 0.9 | 0.8 | 0.9 | 1.0 |
-
-**Why:** the app took the lower of heel and toe as the foot. From behind, with the camera above the floor, that is
-the heel, which lifts before the toes leave the ground. The clock started early and stopped late.
-
-At 120 frames a second the live app finds all 300 jumps, 0.8 cm out on average.
-
-**Do not read 0.9 cm as the app's accuracy on people.** The simulator's feet leave the floor more cleanly than real
-ones, as the next test shows.
+The simulated feet follow the path measured on real jumpers (next section). They used to go straight into free flight,
+as the app's timing assumed, so the simulator agreed with the app and hid an error on real people.
 
 ## Real jumps on force plates, virtual cameras
 
 Children and adolescents jumping on force plates, recorded in 3D: [doi 10.5281/zenodo.21840566](https://zenodo.org/records/21840566)
 (CC BY 4.0). The movement and the time in the air are real. The camera and the pose model's noise are simulated.
 Of 72 trials, 60 are used; in the other 12 the plates and the feet disagree about how many jumps there were. That
-leaves 134 jumps of 13 cm or more, each filmed from the same 20 places at 30 frames a second.
+leaves 134 jumps of 13 cm or more, each filmed from the same 20 places.
 
-Error against time in the air. A minus sign means it reads low.
+**What real feet do.** The foot is still pointing down as it leaves, so the toes start up slowly: 2 cm in the first
+20 ms where free flight gives 4. They also reach for the floor a little before landing. Timing that ignores this
+reads about 3 cm low.
 
-| Method | Mean error | On average | Found, one at a time | Found, one after another | False |
-|---|---|---|---|---|---|
-| **Whole curve** | **2.2 cm** | -2.1 cm | 99% | 96% | 0 |
-| App, live, now | 3.0 cm | -2.9 cm | 97% | 85% | 0 |
-| App, live, before | 4.1 cm | 0.0 cm | 96% | 87% | 0 |
-| Feet above a line | 6.0 cm | -6.0 cm | 82% | 79% | 0 |
-| Bend of the hips' arc | 6.4 cm | -6.3 cm | 80% | 75% | 0 |
-| Hip rise by body size | 8.9 cm | +8.6 cm | 97% | 78% | 0 |
+**How the app now finds takeoff and landing** (`src/contact.js`). One curve goes through every frame around the jump:
+standing, a gravity arc, standing. Gravity and body size fix how sharply the arc bends, so a few frames are enough, and
+the toes' slow start is allowed for in proportion to how far the foot is seen to point.
 
-Errors are for jumps made one at a time. Average signed error of the live app in cm, by body angle:
+The foot's path was tuned on people with even numbers. These are the other half: 66 jumps, error against time in the
+air, jumps made one at a time. (Two smaller settings, how much of the older timing to mix in and the width of the range,
+were chosen looking at everyone.)
 
-| | Front | 45° | Side | 135° | Behind |
-|---|---|---|---|---|---|
-| Before | -3.1 | -3.0 | -2.7 | +2.2 | +7.0 |
-| Now | -3.2 | -3.1 | -3.2 | -2.7 | -2.6 |
+| Frames a second | Found, before | Found, now | Mean error, before | Mean error, now |
+|---|---|---|---|---|
+| 90 | 98% | 100% | 2.6 cm | **1.3 cm** |
+| 30 | 98% | 99% | 2.5 cm | **1.3 cm** |
+| 15 | 89% | 99% | 2.7 cm | **1.2 cm** |
+| 10 | 42% | 95% | 3.0 cm | **1.2 cm** |
 
-- **Timing by the toes makes every angle read alike.** Before, the same jump read 10 cm higher from behind than from
-  the front.
-- **What is left is a steady 3 cm low.** A real foot is still pointing down as it leaves, so the toes start up slowly:
-  2 cm in the first 20 ms, where the app's timing expects 4. The simulator makes the same assumption as the app, so
-  it could not show this. The plates are not at fault: lined up with the body's movement, the toes leave and touch
-  when the plates say.
-- **It can be corrected.** Adding one fixed time (19 to 23 ms), learned on half the people, took the live app from
-  3.0 to 1.6 cm on the other half.
-- **It is not corrected in the app yet**, because the evidence on what the pose model adds disagrees. On clips made from
-  photos moved along a known jump it added almost nothing (see the README), which argues for correcting. On the real
-  clips below, readings ran 0 to 45 ms long, which argues against, but those were timed by eye to about 35 ms. Video
+No false jumps in any of them. At 30 frames a second, for the same jumps, by method:
+
+| Method | Mean error | On average | Found, one at a time | Found, one after another |
+|---|---|---|---|---|
+| **App, live, now** | **1.3 cm** | +0.2 cm | 99% | 89% |
+| Whole curve, no allowance for feet | 1.9 cm | -1.6 cm | 100% | 95% |
+| App, live, without the foot curve | 2.5 cm | -2.4 cm | 98% | 84% |
+| App, live, by heel or toe | 3.9 cm | +0.3 cm | 98% | 85% |
+| Feet above a line | 6.0 cm | -5.9 cm | 76% | 67% |
+
+- **The angle still matters a little:** 0.8 cm low from the front, 1.6 cm high from behind.
+- **The range shown with a height** held the true height in 94% to 100% of these jumps. Before, at 90 frames a second,
+  it would have held it in 77%.
+- **Low frame rates here are kinder than real ones.** Frames were left out, not blurred. A dim room blurs them too.
+- **Not proven with a phone.** On clips made from photos moved along a known jump the pose model adds almost no error,
+  so this should carry over. On the two or three jumps the app finds in the real clips below, though, it now reads 10
+  to 23 ms longer, about 1 to 1.7 cm further from the times counted by eye, which are good to about 35 ms. Phone video
   of jumps whose time in the air is known would settle it.
 
 ## Real clips: what the simulator does not show
@@ -85,12 +84,13 @@ volleyball and others. 335 were sharp and fast enough to use, and 127 of those h
 25 to 30 frames a second a label is good to about one frame, or 2 to 4 cm. The clips and labels are not in this
 repository.
 
-One athlete in view, by pose model: jumps found of 12, false jumps, and low hops read 5 cm or more too high.
+One athlete in view, by pose model: jumps found of 12, false jumps, and low hops read 5 cm or more too high. "By the
+toes" is before the foot curve above, which finds the same jumps and over-reads one more low hop with the heavy model.
 
 | | Lite (the app's) | Full | Heavy |
 |---|---|---|---|
-| App, live, before | 2, 0, 2 | 1, 0, 1 | 3, 0, 3 |
-| App, live, now | 2, 0, 1 | 1, 0, 0 | 3, 0, 0 |
+| App, live, by heel or toe | 2, 0, 2 | 1, 0, 1 | 3, 0, 3 |
+| App, live, by the toes | 2, 0, 1 | 1, 0, 0 | 3, 0, 0 |
 | App with hindsight, then whole curve | 7, 1, 3 | 7, 1, 3 | 8, 0, 1 |
 | Feet above a line | 11, 1, 2 | 7, 1, 2 | 10, 1, 0 |
 

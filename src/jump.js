@@ -1,8 +1,10 @@
 // Vertical jump from flight time, h = g·T²/8, using pose landmarks from a live camera.
-// Pure: no DOM, no imports. Feed one pose sample per video frame to JumpDetector.push().
+// Pure: no DOM. Feed one pose sample per video frame to JumpDetector.push().
 //
 // Units: image y normalised to frame height, increasing downward. Every threshold is a
 // fraction of the standing body length (shoulder–ankle) so it works at any camera distance.
+
+import { contactTimes } from './contact.js';
 
 export const G = 9.80665;
 
@@ -38,6 +40,9 @@ const DEFAULTS = {
   groundSpan: 0.1, // s of samples on the ground (at least 2)
   groundPrior: 1, // weight (in samples) pulling the local ground level towards the baseline
   riseFactor: 2, // glitch check: feet may rise at most this × takeoff speed next to a crossing
+  curve: true, // time takeoff and landing with one curve through every frame (contact.js)
+  blend: 0.8, blendFolded: 0.5, // share of the older estimates in the timing, with 12 or more frames in the air
+  backwards: false, // the samples run backwards in time, so takeoff and landing are swapped
   contactMode: 'clamp', // fitted contact times kept between the bracketing frames ('fit': not; 'mid': frame midpoints)
   contactNoise: 3, minContact: 0.012, // 'on the ground': within this many × standing jitter, at least this × bodyLen
   levelNote: 0.02, // landing foot level vs takeoff (× bodyLen): note above this,
@@ -96,14 +101,13 @@ const polyfit = (xs, ys, deg) => lstsq(xs.map((x) => [1, x, x * x].slice(0, deg 
 // - Bent-knee landing. The hips are lower at touchdown than at takeoff, so the fall
 //   takes longer than the rise and g·T²/8 reads high. The hips' free-fall arc gives the
 //   size of that drop, and the height is solved for with it.
-// - Knees tucked in flight. The feet rise more than the hips, the feet stop following a
-//   parabola, and the fallback timing reads about a centimetre low.
+// - Knees tucked in flight. The feet rise more than the hips and stop following a parabola.
+//   The curve in contact.js allows for it; the fallback timing reads about a centimetre low.
 //
-// The 95% range combines timing precision (coarser with fewer frames in the air) with
-// the uncertainty of each adjustment. The constants were tuned on simulated jumps
-// (heights 15–70 cm, 30–120 fps, tucks to 15 cm, bent landings to 16 cm). On
-// real jumps from force plates they read about 3 cm low, before any blur from the pose
-// model (docs/GAUNTLET.md); that is not corrected here.
+// The 95% range combines timing precision with the uncertainty of each adjustment. The
+// adjustments were tuned on simulated jumps (heights 15-70 cm, 30-120 fps, tucks to 15 cm, bent
+// landings to 16 cm), the timing on real jumps from force plates (docs/GAUNTLET.md), where
+// people differ from each other by more than the frame rate matters.
 const EST = {
   // bent landing: smallest drop believed (m); share of the rest used, because a bent landing
   // also moves the hips back, which exaggerates it in the picture; sd as a share
@@ -114,7 +118,7 @@ const EST = {
   // flight-time sd (s): base + share of one frame interval + share of the time around
   // takeoff and landing for which tracking was lost. That also blurs the drop: extra sd (m)
   // per second lost.
-  timeBase: 0.0055, timePerFrame: 0.2, timeUnseen: 0.1, dropUnseen: 0.08,
+  timeBase: 0.012, timePerFrame: 0.08, timeUnseen: 0.1, dropUnseen: 0.08,
   blind: 0.02, // extra sd (m) when too few frames were seen to check posture at all
   moved: 0.015, // extra sd (m) when the landing spot was not the takeoff spot
   pushScale: 0.12, pushBase: 0.008, // push-off rise sd: share of it, plus a fixed part (m)
@@ -137,12 +141,12 @@ function riseWithDrop(T, drop) {
   return (G * up * up) / 2;
 }
 
-export function estimateHeight({ flightTime: T, frames, dropM, foldM, moved = false, unseen = 0 }) {
+export function estimateHeight({ flightTime: T, frames, dropM, foldM, foldShare = 1, moved = false, unseen = 0 }) {
   const flightHeightM = heightFromFlightTime(T);
   const seen = Number.isFinite(dropM);
   const bentLandingM = seen && dropM > EST.dropFrom ? riseWithDrop(T, EST.dropShare * (dropM - EST.dropFrom)) - flightHeightM : 0;
   const ramp = Number.isFinite(foldM) ? Math.min(1, Math.max(0, (foldM - EST.foldFrom) / (EST.foldFull - EST.foldFrom))) : 0;
-  const tuckM = EST.foldGain * ramp;
+  const tuckM = EST.foldGain * ramp * foldShare; // foldShare: how much of the timing came from the hinge fit
   const sdTime = ((G * T) / 4) * (EST.timeBase + EST.timePerFrame * (T / Math.max(1, frames)) + EST.timeUnseen * unseen);
   const sd = Math.hypot(sdTime, EST.dropSpread * bentLandingM, EST.foldSpread * tuckM, seen ? EST.dropUnseen * unseen : EST.blind, moved ? EST.moved : 0);
   const heightM = Math.max(0, flightHeightM + bentLandingM + tuckM);
@@ -201,6 +205,7 @@ export class JumpDetector {
     this.lastSeen = t;
     const p = {
       t, l: s.footL, r: s.footR, h: s.hipY, L: s.bodyLen,
+      pl: s.pointL, pr: s.pointR, // how far each foot points down, optional
       e: Number.isFinite(s.headY) ? s.headY : NaN, // head height, optional
       k: Number.isFinite(s.stretch) ? s.stretch : 1, // leg straightness, 1 when not given
     };
@@ -300,7 +305,7 @@ export class JumpDetector {
       const m = median(hv);
       if (!Number.isFinite(hT) || m < hT) { hT = m; hTL = L; }
     }
-    this.base = { l: median(w.map((q) => q.l)), r: median(w.map((q) => q.r)), h: median(w.map((q) => q.h)), L, noise, margin, e, eL, hT, hTL };
+    this.base = { l: median(w.map((q) => q.l)), r: median(w.map((q) => q.r)), h: median(w.map((q) => q.h)), pl: median(w.map((q) => q.pl)), pr: median(w.map((q) => q.pr)), L, noise, margin, e, eL, hT, hTL };
     this.phase = 'ready';
   }
 
@@ -385,7 +390,7 @@ export class JumpDetector {
       const half = ((pts.at(-1).t - pts[0].t) / 2) ** 2;
       const bend = Math.abs(k2 + c) * half / b.L;
       // Signed: positive when the foot rose more than the hips mid-flight (knees tucked).
-      return { up: root(0, 1), down: root(b[foot] - ground[foot], -1), bend, fold: -(k2 + c) * half };
+      return { up: root(0, 1), down: root(b[foot] - ground[foot], -1), root, bend, fold: -(k2 + c) * half };
     };
     const m = b.margin * b.L;
     const hinge = (foot, rising) => {
@@ -462,6 +467,34 @@ export class JumpDetector {
     };
     if (down(S[a], b) && S[bI]) takeoffT = bracket(S[a].t, S[bI].t, takeoffT, lift0, 0);
     if (down(S[d], ground) && S[cI] && d > cI) landingT = bracket(S[cI].t, S[d].t, landingT, 0, lift0);
+    // Better than either where it can be had: one curve through every frame around the jump,
+    // which knows gravity and how real feet leave and land. The estimates above stay as the
+    // fallback, and as the check that it found the same jump.
+    const rough = landingT - takeoffT; // must be a plausible flight by itself: a glitch does not become a jump
+    const curve = o.curve && o.contactMode === 'clamp' && rough >= o.minFlight && rough <= o.maxFlight && contactTimes({
+      samples: S.filter((q) => q.t > f.start - 0.5 && q.t < Math.min(until, f.land + o.postWindow + 0.05)),
+      base: b, land: ground, first: air[0].t, last: air.at(-1).t, backwards: o.backwards,
+      hips: hipFit && { bend: c, sd: (Math.max(b.noise, 0.005) * b.L * Math.sqrt(180 / air.length)) / (air.at(-1).t - air[0].t) ** 2 },
+    }, o.curve);
+    const edges = [takeoffT, landingT];
+    let blend = 0, slowOff = 0, slowOn = 0; // s the toes may already be flying while still low in the picture
+    if (curve) {
+      ({ takeoffT, landingT } = curve);
+      // With plenty of frames the estimates above are as good and err differently, so they are
+      // averaged in: the whole-flight parabola, given the same allowance for real feet, or
+      // for legs that folded in the air, the hinge fit.
+      const off = rigid ? Math.max(W[0].root(-curve.l.trail, 1), W[1].root(-curve.r.trail, 1)) : edges[0];
+      const on = rigid ? Math.min(W[0].root(b.l - ground.l - curve.l.reach, -1), W[1].root(b.r - ground.r - curve.r.reach, -1)) : edges[1];
+      if (Math.abs(off - takeoffT) < 0.03 && Math.abs(on - landingT) < 0.03) {
+        blend = (rigid ? o.blend : o.blendFolded) * Math.min(1, Math.max(0, (air.length - 4) / 8));
+        takeoffT += blend * (off - takeoffT); landingT += blend * (on - landingT);
+      }
+      // The frames still have the last word, as above.
+      const v = c * (landingT - takeoffT);
+      slowOff = Math.max(curve.l.trail, curve.r.trail) / v; slowOn = Math.max(curve.l.reach, curve.r.reach) / v;
+      if (down(S[a], b) && S[bI]) takeoffT = bracket(S[a].t, S[bI].t, takeoffT, lift0 + slowOff, 0);
+      if (down(S[d], ground) && S[cI] && d > cI) landingT = bracket(S[cI].t, S[d].t, landingT, 0, lift0 + slowOn);
+    }
     const T = landingT - takeoffT;
     if (!(T >= o.minFlight && T <= o.maxFlight)) return fail('Flight time not plausible for a jump');
     // Physics checks against tracking glitches (landmarks snapping up for a few frames).
@@ -472,8 +505,8 @@ export class JumpDetector {
     const v0 = c * T, pre = S[S.indexOf(air[0]) - 1], next = S[S.indexOf(air.at(-1)) + 1];
     const lowFoot = (q) => Math.min(b.l - q.l, b.r - q.r);
     const slack = m + 3 * b.noise * b.L, reach = slack / v0 + 0.02;
-    if ((pre && (lowFoot(air[0]) > slack + o.riseFactor * v0 * (air[0].t - pre.t) || takeoffT < pre.t - reach)) ||
-        (next && (lowFoot(air.at(-1)) > slack + o.riseFactor * v0 * (next.t - air.at(-1).t) || landingT > next.t + reach))) {
+    if ((pre && (lowFoot(air[0]) > slack + o.riseFactor * v0 * (air[0].t - pre.t) || takeoffT < pre.t - reach - slowOff)) ||
+        (next && (lowFoot(air.at(-1)) > slack + o.riseFactor * v0 * (next.t - air.at(-1).t) || landingT > next.t + reach + slowOn))) {
       return fail('Tracking glitch, not a jump');
     }
 
@@ -552,13 +585,14 @@ export class JumpDetector {
       if (rise > -0.05 && rise < 0.35) pushOffM = Math.max(0, rise);
     }
 
+    const foldShare = curve ? (rigid ? 0 : blend) : 1; // the curve has a knee tuck in it already
     // Same spot → keep the baseline and stay ready for the next jump; else re-learn the ground.
     if (shift > o.levelNote) { this.base = null; this.phase = 'settling'; } else this.phase = 'ready';
     return {
       takeoffT, landingT, flightTime: T,
       confidence: ['low', 'medium', 'high'][conf], flags, bodyM, apexT: hipFit ? tApex : NaN,
-      dropM, foldM, freeFall, rigid: Boolean(rigid), frames: air.length, unseen, moved: shift > o.levelNote, headRiseM, headRiseSdM,
-      ...withReach(estimateHeight({ flightTime: T, frames: air.length, dropM, foldM, moved: shift > o.levelNote, unseen }), pushOffM),
+      dropM, foldM, foldShare, freeFall, rigid: Boolean(rigid), frames: air.length, unseen, moved: shift > o.levelNote, headRiseM, headRiseSdM,
+      ...withReach(estimateHeight({ flightTime: T, frames: air.length, dropM, foldM, foldShare, moved: shift > o.levelNote, unseen }), pushOffM),
     };
   }
 }
@@ -610,7 +644,7 @@ function unreverse(j) {
   const dropM = -j.dropM;
   return {
     ...j, takeoffT: -j.landingT, landingT: -j.takeoffT, apexT: -j.apexT, dropM, flags: j.flags.map(swap),
-    ...withReach(estimateHeight({ flightTime: j.flightTime, frames: j.frames, dropM, foldM: j.foldM, moved: j.moved, unseen: j.unseen }), NaN),
+    ...withReach(estimateHeight({ flightTime: j.flightTime, frames: j.frames, dropM, foldM: j.foldM, foldShare: j.foldShare, moved: j.moved, unseen: j.unseen }), NaN),
   };
 }
 
@@ -624,7 +658,7 @@ function findAll(samples, options) {
   const loose = detectAll(samples, { ...RECORDING, ...options });
   const jumps = [...strict.jumps];
   for (const j of loose.jumps) if (!jumps.some((k) => overlaps(j, k))) jumps.push(j);
-  const back = detectAll(samples.slice().reverse().map((s) => ({ ...s, t: -s.t })), { ...RECORDING, ...options }).jumps.map(unreverse);
+  const back = detectAll(samples.slice().reverse().map((s) => ({ ...s, t: -s.t })), { ...RECORDING, backwards: true, ...options }).jumps.map(unreverse);
   // Head rise and push-off need a standing-tall reference from before the jump; seen
   // backwards the "before" is the recovery after landing, so neither is kept.
   const noHead = { headRiseM: NaN, headRiseSdM: NaN };

@@ -12,7 +12,7 @@ const CACHE = `${PREFIX}app-${BUILD}`;
 const VENDOR_CACHE = `${PREFIX}mediapipe-0.10.14`;
 const ASSETS = [
   './', 'index.html', 'app.css', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
-  ...['app', 'capture', 'clips', 'clock', 'engine', 'format', 'identity', 'jump', 'level', 'looks', 'model', 'pose', 'replay', 'session', 'setup', 'sound', 'state', 'store', 'trend',
+  ...['app', 'capture', 'clips', 'clock', 'contact', 'engine', 'format', 'identity', 'jump', 'level', 'looks', 'model', 'pose', 'replay', 'session', 'setup', 'sound', 'state', 'store', 'trend',
     'ui/art', 'ui/camera', 'ui/chart', 'ui/dom', 'ui/history', 'ui/home', 'ui/jump-sheet', 'ui/motion', 'ui/names', 'ui/reader', 'ui/replay-view', 'ui/review', 'ui/route', 'ui/settings', 'ui/stage'].map((f) => `src/${f}.js`),
   ...['barlow-latin-500', 'barlow-latin-700', 'barlow-condensed-latin-600', 'barlow-condensed-latin-700'].map((f) => `vendor/fonts/${f}-normal.woff2`),
 ];
