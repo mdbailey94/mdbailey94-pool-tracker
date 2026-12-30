@@ -63,8 +63,8 @@ usually 5 to 12 cm. Settings has an adjustment to match one.
 
 ## How accurate it is
 
-**It has not been checked against real athletes with a Vertec, jump mat or force plate yet.** What has been
-checked is below. [docs/TESTING.md](docs/TESTING.md) explains how to test it with real clips.
+**No phone video of real athletes has been checked against a Vertec, jump mat or force plate yet. It may
+read about 3 cm low.** What has been checked is below. [docs/TESTING.md](docs/TESTING.md) explains how to test it with real clips.
 
 - **Simulated athletes:** three at a time, 30, 60 and 120 frames a second, front, diagonal and side-on, with
   overlapping jumps, crossings and fakes. All of 1656 jumps were found, with no false jumps. In the recommended
@@ -72,6 +72,9 @@ checked is below. [docs/TESTING.md](docs/TESTING.md) explains how to test it wit
   app, gave the same.
 - **The real pose model** on clips made from photos of people moved along a known jump: 25 of 25 jumps found,
   none false, worst error 1.9 cm. This tests the model and the timing, not how real bodies move.
+- **Real jumps on force plates,** recorded in 3D and filmed by simulated cameras from all round: 134 jumps by children
+  and adolescents. Jumping one at a time, 97% were found, none false, and heights read 3 cm low on average, about
+  the same from every angle. [docs/GAUNTLET.md](docs/GAUNTLET.md) has the details and compares other methods.
 
 ## Developing
 

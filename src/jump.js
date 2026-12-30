@@ -101,8 +101,9 @@ const polyfit = (xs, ys, deg) => lstsq(xs.map((x) => [1, x, x * x].slice(0, deg 
 //
 // The 95% range combines timing precision (coarser with fewer frames in the air) with
 // the uncertainty of each adjustment. The constants were tuned on simulated jumps
-// (heights 15–70 cm, 30–120 fps, tucks to 15 cm, bent landings to 16 cm). They have not
-// been checked against measured jumps by real athletes.
+// (heights 15–70 cm, 30–120 fps, tucks to 15 cm, bent landings to 16 cm). On
+// real jumps from force plates they read about 3 cm low, before any blur from the pose
+// model (docs/GAUNTLET.md); that is not corrected here.
 const EST = {
   // bent landing: smallest drop believed (m); share of the rest used, because a bent landing
   // also moves the hips back, which exaggerates it in the picture; sd as a share
